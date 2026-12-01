@@ -1,6 +1,6 @@
 ---
 name: upsert-process-bpmn
-description: Create, update, or fetch a ProcessMaker process by name from portable BPMN under projects/{slug}/bpmn/. Uses ProcessMaker core deploy API.
+description: Create, update, or fetch a ProcessMaker process by name from portable BPMN under projects/{slug}/bpmn/. Uses the MCP Studio plugin: the `upsert-process` MCP tool when connected, otherwise its deploy API through the CLI.
 ---
 
 # Upsert or get process BPMN
@@ -13,7 +13,7 @@ Process `name` = BPMN filename without extension. Git BPMN keeps `${screen:…}`
 
 For `projects/{slug}/bpmn/*.xml`, the CLI loads `projects/{slug}/process-description.txt` when present (override with `--description`) and `process-category.txt` / `--category` for `process_category_name` (default **Uncategorized**).
 
-BC alias: `POST /api/1.0/package-skeleton/deploy-process`.
+**Provided by MCP Studio.** The deploy API and the matching MCP tools come from the MCP Studio plugin, which must be installed and enabled on the instance (a 404 from the CLI usually means it is not). With `processmaker-mcp-studio` connected, prefer the `upsert-process` and `get-process-bpmn` tools: pass the file's full content, no token needed; `alternative: "B"` and `publish` map to the CLI flags below. The CLI needs `PM_SYNC_TOKEN` and is the fallback for scripts and CI. Creating needs the `create-processes` permission and updating needs `edit-processes`.
 
 ```bash
 php .agents/skills/upsert-process-bpmn/scripts/sync-process.php upsert projects/{slug}/bpmn/{name}.xml

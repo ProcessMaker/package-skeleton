@@ -178,7 +178,7 @@ function dashesToCamelCase($string, $capitalizeFirstCharacter = false, $replace 
 }
 
 /**
- * MCP servers exposed by ProcessMaker core (routes/ai.php).
+ * MCP servers an instance exposes: all five are provided by the MCP Studio plugin (core only adds the OAuth discovery).
  *
  * @return array<string, string> Server name => endpoint path
  */

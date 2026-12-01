@@ -193,6 +193,7 @@ function request(
         fwrite(STDERR, "HTTP {$status} from {$url}" . PHP_EOL);
         fwrite(STDERR, $body . PHP_EOL);
         printVersionNameHint((string) $body);
+        printMissingEndpointHint($status, (string) $body, $url);
         exit(1);
     }
 
@@ -410,5 +411,19 @@ function printVersionNameHint(string $body): void
 {
     if (stripos($body, 'version name') !== false) {
         fwrite(STDERR, "Hint: this asset already exists, so an update needs --version-name \"short change summary\".\n");
+    }
+}
+
+/**
+ * The deploy endpoints are provided by the MCP Studio plugin. A 404/405 that is not one of the API's own JSON
+ * answers (those carry "success") usually means the plugin is not installed on that instance.
+ */
+function printMissingEndpointHint(int $status, string $body, string $url): void
+{
+    $data = json_decode($body, true);
+    if (($status === 404 || $status === 405) && !(is_array($data) && array_key_exists('success', $data))) {
+        $parts = parse_url($url);
+        $origin = ($parts['scheme'] ?? 'https') . '://' . ($parts['host'] ?? $url) . (isset($parts['port']) ? ':' . $parts['port'] : '');
+        fwrite(STDERR, "Hint: this endpoint is provided by the MCP Studio plugin. Is MCP Studio installed and enabled on {$origin}?\n");
     }
 }

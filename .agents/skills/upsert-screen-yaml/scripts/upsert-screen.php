@@ -5,7 +5,7 @@
  * Create or update a ProcessMaker screen by title using YAML file content.
  *
  * The screen title is the YAML filename without extension.
- * POST /api/1.0/deploy-screen (ProcessMaker core)
+ * POST /api/1.0/deploy-screen (MCP Studio plugin)
  *
  * Reads PM_BASE_URL and PM_SYNC_TOKEN from the package-skeleton root .env
  *
@@ -95,6 +95,7 @@ if (!is_array($data) || empty($data['success'])) {
     fwrite(STDERR, "HTTP {$status} from {$url}\n");
     fwrite(STDERR, $body . "\n");
     printVersionNameHint((string) $body);
+    printMissingEndpointHint($status, (string) $body, $url);
     exit(1);
 }
 
@@ -219,5 +220,19 @@ function printVersionNameHint(string $body): void
 {
     if (stripos($body, 'version name') !== false) {
         fwrite(STDERR, "Hint: this asset already exists, so an update needs --version-name \"short change summary\".\n");
+    }
+}
+
+/**
+ * The deploy endpoints are provided by the MCP Studio plugin. A 404/405 that is not one of the API's own JSON
+ * answers (those carry "success") usually means the plugin is not installed on that instance.
+ */
+function printMissingEndpointHint(int $status, string $body, string $url): void
+{
+    $data = json_decode($body, true);
+    if (($status === 404 || $status === 405) && !(is_array($data) && array_key_exists('success', $data))) {
+        $parts = parse_url($url);
+        $origin = ($parts['scheme'] ?? 'https') . '://' . ($parts['host'] ?? $url) . (isset($parts['port']) ? ':' . $parts['port'] : '');
+        fwrite(STDERR, "Hint: this endpoint is provided by the MCP Studio plugin. Is MCP Studio installed and enabled on {$origin}?\n");
     }
 }

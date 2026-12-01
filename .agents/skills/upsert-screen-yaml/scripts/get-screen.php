@@ -4,7 +4,7 @@
 /**
  * Fetch the latest ProcessMaker screen YAML by title.
  *
- * GET /api/1.0/screen-yaml?name={title} (ProcessMaker core)
+ * GET /api/1.0/screen-yaml?name={title} (MCP Studio plugin)
  *
  * Reads PM_BASE_URL and PM_SYNC_TOKEN from the package-skeleton root .env
  *
@@ -79,6 +79,7 @@ if ($body === false) {
 if ($status !== 200) {
     fwrite(STDERR, "HTTP {$status} from {$url}\n");
     fwrite(STDERR, $body . "\n");
+    printMissingEndpointHint($status, (string) $body, $url);
     exit(1);
 }
 
@@ -220,4 +221,18 @@ function tlsOptions(): array
     $bundle = (string) ($env['PM_CA_BUNDLE'] ?? getenv('PM_CA_BUNDLE') ?: getenv('CURL_CA_BUNDLE') ?: '');
 
     return $bundle !== '' && is_file($bundle) ? [CURLOPT_CAINFO => $bundle] : [];
+}
+
+/**
+ * The deploy endpoints are provided by the MCP Studio plugin. A 404/405 that is not one of the API's own JSON
+ * answers (those carry "success") usually means the plugin is not installed on that instance.
+ */
+function printMissingEndpointHint(int $status, string $body, string $url): void
+{
+    $data = json_decode($body, true);
+    if (($status === 404 || $status === 405) && !(is_array($data) && array_key_exists('success', $data))) {
+        $parts = parse_url($url);
+        $origin = ($parts['scheme'] ?? 'https') . '://' . ($parts['host'] ?? $url) . (isset($parts['port']) ? ':' . $parts['port'] : '');
+        fwrite(STDERR, "Hint: this endpoint is provided by the MCP Studio plugin. Is MCP Studio installed and enabled on {$origin}?\n");
+    }
 }

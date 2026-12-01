@@ -1,6 +1,6 @@
 ---
 name: upsert-script-php
-description: Create, update, or fetch a ProcessMaker script by title using a PHP file under projects/{slug}/scripts/. Uses ProcessMaker core deploy API or MCP when available. Filename without .php is the script title.
+description: Create, update, or fetch a ProcessMaker script by title using a PHP file under projects/{slug}/scripts/. Uses the MCP Studio plugin: the `upsert-script` MCP tool when connected, otherwise its deploy API through the CLI. Filename without .php is the script title.
 ---
 
 # Upsert or fetch script PHP
@@ -21,7 +21,7 @@ Without an executor, a new script goes to the first `php` executor on the instan
 
 Sidecars (same basename as the script): `{name}.description.txt`, `{name}.category.txt` (default category **Uncategorized** when the category file is absent).
 
-BC alias: `POST /api/1.0/package-skeleton/deploy-script`.
+**Provided by MCP Studio.** The deploy API and the matching MCP tools come from the MCP Studio plugin, which must be installed and enabled on the instance (a 404 from the CLI usually means it is not). With `processmaker-mcp-studio` connected, prefer the `upsert-script` and `get-script-php` tools: pass the file's full content, no token needed. The CLI below needs `PM_SYNC_TOKEN` and is the fallback for scripts and CI. Creating needs the `create-scripts` permission and updating needs `edit-scripts`.
 
 ```bash
 XDEBUG_MODE=off php .agents/skills/upsert-script-php/scripts/upsert-script.php projects/{slug}/scripts/{slug}-action.php

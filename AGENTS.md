@@ -187,7 +187,7 @@ The catalog is loaded by `ensureScreenComponentRegistry()` in this package's scr
 
 ### 6. Publish
 
-**Precondition:** target ProcessMaker core exposes deploy sync (`POST /api/1.0/deploy-script|deploy-screen|deploy-process`). Upsert CLIs call those core endpoints (BC aliases under `/api/1.0/package-skeleton/deploy-*` also work). Set `PM_BASE_URL` and `PM_SYNC_TOKEN` in the package repo `.env` (wizard or `.env.example`).
+**Precondition:** the MCP Studio plugin is installed and enabled on the target instance. It provides the deploy sync (`POST /api/1.0/deploy-script|deploy-screen|deploy-process`) and the matching MCP tools. Creating an asset needs the `create-*` permission of the signed-in user, updating needs `edit-*`, reading needs `view-*`. With `processmaker-mcp-studio` connected, prefer the MCP tools `upsert-script`, `upsert-screen` and `upsert-process` (and `get-script-php`, `get-screen-yaml`, `get-process-bpmn` to pull): they use the OAuth session, so no token is needed. The upsert CLIs call the same API and are the fallback for scripts and CI; they need `PM_BASE_URL` and `PM_SYNC_TOKEN` in the package repo `.env` (wizard or `.env.example`).
 
 Order (skills under `.agents/skills/`):
 
@@ -197,7 +197,7 @@ Order (skills under `.agents/skills/`):
 
 **Build output is part of the plugin.** ProcessMaker core installs a plugin with `git clone` + `composer install` + `{package-name}:install` and never runs `npm`. Run `npm run prod` and **commit `public/`** before pushing, otherwise Screen Builder fails with `No SFC bundled for <key>`.
 
-MCP (`/mcp/mcp-studio`, `/mcp/screens`, `/mcp/processes`) is optional for authoring; git → instance sync uses the core deploy endpoints above unless the user asked for MCP-only publish.
+MCP (`/mcp/mcp-studio`, `/mcp/screens`, `/mcp/processes`) is provided by the MCP Studio plugin and is optional for authoring. For git → instance sync, use the `upsert-*` tools when MCP Studio is connected, or the CLIs above otherwise; both go through the same MCP Studio deploy endpoints.
 
 ### Screen quality gate
 
