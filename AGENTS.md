@@ -6,6 +6,18 @@ Do not invent tool names or a third deploy CLI.
 
 **Wizard option 1 (Migration):** after `composer create-project`, follow [ai-docs/migration/AGENTS.md](ai-docs/migration/AGENTS.md). MCP + `.env` are configured the same as option 2 (PM4 only).
 
+## First session: instructions and skills through MCP Studio
+
+The wizard does not install skills. The ProcessMaker instance serves them through its **MCP Studio** server (`processmaker-mcp-studio`, `/mcp/mcp-studio`), which is already listed in `.mcp.json`, `.cursor/mcp.json`, `.vscode/mcp.json` and `opencode.json`. Do this once per clone, and again whenever `pm-skills-lock.json` is missing or the user asks to update skills:
+
+1. Read `.agents/pm-project.json` for the `project_type` (`pm4-vue-project` or `pm3-pm4-migration-project`). If the file is missing, ask the user which one it is.
+2. If the MCP Studio tools are not available, the server is not authorized yet: tell the user to authorize `processmaker-mcp-studio` with OAuth in their IDE (Codex: `codex mcp login processmaker-mcp-studio`) and to restart the agent in this folder. Do not continue without it, and never ask for a token in the chat.
+3. Call `get-project-context` with that `project_type`. Treat its `content` as this project's instructions, and remember `recommended_skills` (when `skills_catalog_version` is `null`, say that skills are unavailable instead of assuming there are none).
+4. Call `get-skill-install-plan` with `project_type` and the user's `platform` (for example `darwin-arm64`, `linux-amd64`). For every file, write its `content` or download its `download_url` (plain HTTP GET, no Authorization header) to `{target}/{path}`. Check each `sha256`, set the executable bit when `executable` is true, and record every `lock_entry` in `pm-skills-lock.json`. A full profile has many files, so script the downloads instead of fetching them one by one.
+5. To update later, call `check-skills` with the `name` and `digest` of every entry in `pm-skills-lock.json` (plus `project_type`) and install the plan it returns.
+
+Never delete or overwrite skills that are not listed in `pm-skills-lock.json`: the three package-owned `upsert-*` skills below and anything installed by other tools stay as they are. Commit `.agents/skills/` and `pm-skills-lock.json` so the team shares the same versions.
+
 ## Before creating anything
 
 Ask only if missing:
@@ -171,7 +183,7 @@ The catalog is loaded by `ensureScreenComponentRegistry()` in this package's scr
 
 - Prefer readable top-level phases; put phase detail inside embedded `bpmn:subProcess` when helpful.
 - **CallActivity** only when reusing another published process or needing a separate child request.
-- Prefer [pm4-process](.agents/skills/pm4-process/SKILL.md) + [pm4-sub-process](.agents/skills/pm4-sub-process/SKILL.md) when those skills are installed (create-project wizard).
+- Prefer [pm4-process](.agents/skills/pm4-process/SKILL.md) + [pm4-sub-process](.agents/skills/pm4-sub-process/SKILL.md) when those skills are installed (see First session above).
 
 ### 6. Publish
 
@@ -185,7 +197,7 @@ Order (skills under `.agents/skills/`):
 
 **Build output is part of the plugin.** ProcessMaker core installs a plugin with `git clone` + `composer install` + `{package-name}:install` and never runs `npm`. Run `npm run prod` and **commit `public/`** before pushing, otherwise Screen Builder fails with `No SFC bundled for <key>`.
 
-MCP (`/mcp/screens`, `/mcp/processes`) is optional for authoring; git → instance sync uses the core deploy endpoints above unless the user asked for MCP-only publish.
+MCP (`/mcp/mcp-studio`, `/mcp/screens`, `/mcp/processes`) is optional for authoring; git → instance sync uses the core deploy endpoints above unless the user asked for MCP-only publish.
 
 ### Screen quality gate
 

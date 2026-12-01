@@ -96,10 +96,9 @@ function checkRequirements(): array
         $node !== null && (int) explode('.', $node)[0] >= REQUIRED_NODE_MAJOR
     );
 
-    foreach (['npm', 'npx'] as $tool) {
-        $version = requirementsExtractVersion(requirementsRun($tool . ' --version'));
-        $rows[] = requirementsRow($tool, 'installed', $version, $version !== null);
-    }
+    // npx is no longer required: skills are installed through MCP Studio, not the `skills` CLI.
+    $npm = requirementsExtractVersion(requirementsRun('npm --version'));
+    $rows[] = requirementsRow('npm', 'installed', $npm, $npm !== null);
 
     $git = requirementsExtractVersion(requirementsRun('git --version'));
     $rows[] = requirementsRow('git', 'installed', $git, $git !== null);
