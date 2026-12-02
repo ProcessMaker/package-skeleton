@@ -365,43 +365,6 @@ MD;
 }
 
 /**
- * Deploy skills that ship with the skeleton in .agents/skills. Skills installed later through MCP Studio
- * are recorded in pm-skills-lock.json and never replace them.
- *
- * @return list<string>
- */
-function packageUpsertSkillNames(): array
-{
-    return [
-        'upsert-script-php',
-        'upsert-screen-yaml',
-        'upsert-process-bpmn',
-    ];
-}
-
-/**
- * @param callable(string): void $ok
- * @param callable(string): void $warn
- */
-function assertPackageUpsertSkills(string $projectRoot, callable $ok, callable $warn): void
-{
-    $skillsRoot = rtrim($projectRoot, '/\\') . '/.agents/skills';
-    $missing = [];
-    foreach (packageUpsertSkillNames() as $name) {
-        if (!is_dir($skillsRoot . '/' . $name)) {
-            $missing[] = $name;
-        }
-    }
-
-    if ($missing === []) {
-        $ok('Package upsert skills are present under .agents/skills/');
-        return;
-    }
-
-    $warn('Missing package upsert skills: ' . implode(', ', $missing));
-}
-
-/**
  * Same rule as ProcessMaker core PluginManager::extractRepoName(): core installs the plugin
  * under storage/plugins/{repoName} and runs `{repoName}:install`.
  */
@@ -550,7 +513,7 @@ if ($processmakerServer !== '') {
         writeLocalEnv($projectRoot, $server, $syncToken);
         $ok('Wrote .env with PM_BASE_URL and PM_SYNC_TOKEN');
     } else {
-        $warn('No PM_SYNC_TOKEN; it is required: add it to .env before using the upsert-* deploy scripts.');
+        $info('No PM_SYNC_TOKEN. Only the upsert-* CLI scripts (installed with the profile) need it; the MCP tools use OAuth.');
     }
     $urlCount = 0;
     searchDirectoryFiles($projectRoot, $processmakerPlaceholder, $server, $urlCount, $dim);
@@ -584,10 +547,6 @@ if (writeProjectProfile($projectRoot, $skillsProfile, $processmakerServer)) {
 $info('Skills are installed through MCP Studio in your first agent session: see ' . $bold('AGENTS.md') . ' › First session.');
 echo "\n";
 
-$hr('package-skills');
-assertPackageUpsertSkills($projectRoot, $ok, $warn);
-echo "\n";
-
 if ($pluginRepo !== '') {
     $hr('git');
     setupGitRepository($projectRoot, $pluginRepo, $pluginBranch, $ok, $warn);
@@ -614,7 +573,7 @@ if ($processmakerServer !== '') {
         echo '         ' . $dim($codexCommand) . "\n";
     }
     echo '    ' . $step++ . '. First agent session: authorize processmaker-mcp-studio, then ask the agent to install the skills (AGENTS.md › First session)' . "\n";
-    echo '    ' . $step++ . '. Required: create an API token at ' . rtrim($processmakerServer, '/') . '/admin/users (your user > API Tokens > New Token) and set PM_SYNC_TOKEN in .env' . "\n";
+    echo '    ' . $step++ . '. Optional: for the upsert-* CLI scripts (the MCP tools use OAuth), create an API token at ' . rtrim($processmakerServer, '/') . '/admin/users (your user > API Tokens > New Token) and set PM_SYNC_TOKEN in .env' . "\n";
 }
 if ($skillsProfile === 'migration') {
     echo '    ' . $step++ . '. ai-docs/migration/AGENTS.md' . "\n";

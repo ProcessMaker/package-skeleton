@@ -16,7 +16,7 @@ The wizard does not install skills. The ProcessMaker instance serves them throug
 4. Call `get-skill-install-plan` with `project_type` and the user's `platform` (for example `darwin-arm64`, `linux-amd64`). For every file, write its `content` or download its `download_url` (plain HTTP GET, no Authorization header) to `{target}/{path}`. Check each `sha256`, set the executable bit when `executable` is true, and record every `lock_entry` in `pm-skills-lock.json` (`{"version": 1, "skills": [lock_entry, ...]}`, one entry per skill name). A full profile has many files, so script the downloads instead of fetching them one by one.
 5. To update later, call `check-skills` with the `name` and `digest` of every entry in `pm-skills-lock.json` (plus `project_type`) and install the plan it returns.
 
-Never delete or overwrite skills that are not listed in `pm-skills-lock.json`: the three package-owned `upsert-*` skills below and anything installed by other tools stay as they are. Commit `.agents/skills/` and `pm-skills-lock.json` so the team shares the same versions.
+Never delete or overwrite skills that are not listed in `pm-skills-lock.json` (for example skills installed by other tools). The profile includes `upsert-script-php`, `upsert-screen-yaml` and `upsert-process-bpmn`, so they are installed, locked and updated like every other skill. A plugin created before they were in the catalog may have its own copies: `check-skills` then reports them as `missing`, and the MCP Studio instructions apply (compare each file by sha256, record the `lock_entry` if nothing differs, otherwise show the user which files differ and replace the directory only after they agree). Commit `.agents/skills/` and `pm-skills-lock.json` so the team shares the same versions.
 
 ## Before creating anything
 
@@ -189,7 +189,7 @@ The catalog is loaded by `ensureScreenComponentRegistry()` in this package's scr
 
 **Precondition:** the MCP Studio plugin is installed and enabled on the target instance. It provides the deploy sync (`POST /api/1.0/deploy-script|deploy-screen|deploy-process`) and the matching MCP tools. Creating an asset needs the `create-*` permission of the signed-in user, updating needs `edit-*`, reading needs `view-*`. With `processmaker-mcp-studio` connected, prefer the MCP tools `upsert-script`, `upsert-screen` and `upsert-process` (and `get-script-php`, `get-screen-yaml`, `get-process-bpmn` to pull): they use the OAuth session, so no token is needed. The upsert CLIs call the same API and are the fallback for scripts and CI; they need `PM_BASE_URL` and `PM_SYNC_TOKEN` in the package repo `.env` (wizard or `.env.example`).
 
-Order (skills under `.agents/skills/`):
+Order (these skills are installed under `.agents/skills/` with the profile, see First session; until then a plugin has no deploy CLI, only the MCP tools):
 
 1. `upsert-script-php` — `projects/{slug}/scripts/{title}.php`
 2. `upsert-screen-yaml` — `projects/{slug}/screens/{title}.yaml`
