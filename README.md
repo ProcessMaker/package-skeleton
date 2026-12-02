@@ -7,7 +7,7 @@ This package provides the necessary base code to start the developing a package 
 | --- | --- | --- |
 | PHP | >= 8.4 with `curl`, `json`, `mbstring`, `tokenizer`, `xmlwriter`, `simplexml` | the setup wizard, `upsert-*` deploy scripts, code style tools |
 | Composer | 2.x | `create-project`, `composer cs` |
-| Node.js + npm | >= 22 (24 recommended, see `.nvmrc`) | `npx skills add` (during setup), Vite, Storybook |
+| Node.js + npm | >= 22 (24 recommended, see `.nvmrc`) | Vite, Storybook (`npm run prod`) |
 | Git | any recent | pushing the plugin; ProcessMaker installs plugins from a git URL |
 
 Node.js 20 is end-of-life and no longer receives security fixes, so it is rejected. Keep Node.js on the latest patch of its line: security fixes ship as patch releases. The check below prints a warning (it never fails) when a newer patch of your Node.js line exists; set `PM_SKIP_NODE_PATCH_CHECK=1` to skip that lookup (it is also skipped silently when nodejs.org is unreachable).
@@ -22,7 +22,7 @@ Tests run inside ProcessMaker core, not standalone: see "PHPUnit development" in
 composer create-project --stability=dev processmaker/package-skeleton:dev-feature/FOUR-34328 my-package
 ```
 
-The post-install wizard checks the requirements (it stops if Node.js is missing), asks for **Migration** or **PM4 only**, then **ProcessMaker URL**, **API token** (optional), writes the MCP config for Claude Code (`.mcp.json`), Cursor (`.cursor/mcp.json`), VS Code (`.vscode/mcp.json`) and OpenCode (`opencode.json`) with the 4 ProcessMaker MCP servers (processes, screens, data-connectors, flow-genies), writes `.env.example`, and installs skills. Authorize the MCP servers with OAuth in your IDE. For Codex, the wizard prints the `codex mcp add` / `codex mcp login` commands to run.
+The post-install wizard checks the requirements (it stops if Node.js is missing), asks for **Migration** or **PM4 only**, then **ProcessMaker URL**, **API token** (optional), writes the MCP config for Claude Code (`.mcp.json`), Cursor (`.cursor/mcp.json`), VS Code (`.vscode/mcp.json`) and OpenCode (`opencode.json`) with the 5 ProcessMaker MCP servers (mcp-studio, processes, screens, data-connectors, flow-genies), writes `.env.example`, and records the project type in `.agents/pm-project.json`. **The wizard does not install skills and needs no GitHub access for them**: the first agent session installs them through the `mcp-studio` server (see [First session](AGENTS.md#first-session-instructions-and-skills-through-mcp-studio)). Authorize the MCP servers with OAuth in your IDE. For Codex, the wizard prints the `codex mcp add` / `codex mcp login` commands to run.
 
 Asset publish (PM4 core deploy APIs; set `PM_BASE_URL` / `PM_SYNC_TOKEN`), in order:
 
@@ -42,7 +42,7 @@ PM_PLUGIN_REPO=https://github.com/my-org/my-package.git PM_PLUGIN_BRANCH=main \
 
 | Variable | Meaning |
 | --- | --- |
-| `PM_SKILLS_PROFILE` | `pm4` (PM4 skills) or `migration` (PM3 + PM4 + migration skills). Without it no skills are installed. |
+| `PM_SKILLS_PROFILE` | `pm4` (PM4 skills) or `migration` (PM3 + PM4 + migration skills). It is only recorded in `.agents/pm-project.json`; the agent installs the matching skills through MCP Studio. Defaults to `pm4` when not set in a non-interactive run. |
 | `PM_BASE_URL` | ProcessMaker URL used for the MCP config and `.env`. `NAYRA_SERVER` is still accepted as an alias. |
 | `PM_SYNC_TOKEN` | Required. ProcessMaker API token for the `upsert-*` deploy scripts (create it at `<PM_BASE_URL>/admin/users` > your user > API Tokens). Written to `.env` (git-ignored). It is not used for MCP, which uses OAuth. |
 | `PM_PLUGIN_REPO` | `https://` URL of the plugin's git repository. The repository name **must equal the package name** (the wizard stops otherwise): ProcessMaker installs the plugin as `storage/plugins/{repo-name}` and runs `{repo-name}:install`. The wizard then runs `git init`, sets the branch and adds `origin`. |
@@ -62,20 +62,6 @@ Then open **Admin › Plugins**, click **Plugin**, enter the repository URL (and
 
 The repository must contain the plugin (a `composer.json` at its root): installing an empty repository fails.
 
-### Running ProcessMaker in the Docker dev stack
-
-If you run core with the `pm4_core` container (`./processmaker` is mounted at `/core`), you can scaffold directly into core's plugins folder without installing PHP, Composer or Node on your machine:
-
-```bash
-docker exec -it pm4_core composer create-project --stability=dev \
-  processmaker/package-skeleton:dev-feature/FOUR-34328 storage/plugins/my-package
-```
-
-Optional ProcessMaker skills git branch for `npx skills add` (`processmaker/skills#<branch>`):
-
-```bash
-PM_SKILLS_BRANCH=FOUR-34493 PM_SKILLS_PROFILE=migration NAYRA_SERVER=https://pm.example.com PM_SYNC_TOKEN=… \
-  composer create-project --stability=dev processmaker/package-skeleton:dev-FOUR-34493 pm-mi01
 ```
 
 ## Development

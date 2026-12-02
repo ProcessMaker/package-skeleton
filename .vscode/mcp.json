@@ -1,5 +1,9 @@
 {
   "servers": {
+    "processmaker-mcp-studio": {
+      "type": "http",
+      "url": "__PROCESSMAKER_SERVER__/mcp/mcp-studio"
+    },
     "processmaker-processes": {
       "type": "http",
       "url": "__PROCESSMAKER_SERVER__/mcp/processes"

@@ -101,9 +101,9 @@ foreach (requirementAdvisories($requirements) as $advisory) {
     echo "\n";
 }
 
-// Node and npx are needed during this wizard (`npx skills add`) and for Vite/Storybook,
-// so stop before renaming anything instead of ending up with a project without skills.
-$nodeToolsMissing = array_values(array_intersect(failedRequirements($requirements), ['node', 'npm', 'npx']));
+// Node and npm are needed to build the plugin assets (Vite, Storybook; core never runs npm), so stop before
+// renaming anything instead of ending up with a project that cannot be built.
+$nodeToolsMissing = array_values(array_intersect(failedRequirements($requirements), ['node', 'npm']));
 if ($nodeToolsMissing !== []) {
     $warn('Missing or outdated: ' . implode(', ', $nodeToolsMissing) . ' (Node.js >= ' . REQUIRED_NODE_MAJOR . ' is required).');
     $warn('Install Node.js, then run: php rename-project.php ' . basename(getcwd()));
@@ -185,6 +185,7 @@ function dashesToCamelCase($string, $capitalizeFirstCharacter = false, $replace 
 function processmakerMcpServers(): array
 {
     return [
+        'processmaker-mcp-studio' => '/mcp/mcp-studio',
         'processmaker-processes' => '/mcp/processes',
         'processmaker-screens' => '/mcp/screens',
         'processmaker-data-connectors' => '/mcp/data-connectors',
@@ -288,6 +289,27 @@ function writeLocalEnv(string $projectRoot, string $server, string $token): void
     file_put_contents($projectRoot . '/.env', implode("\n", $lines));
 }
 
+/**
+ * Records the project type and where the skills come from, so the agent can call MCP Studio's
+ * `get-project-context` and `get-skill-install-plan` without asking.
+ */
+function writeProjectProfile(string $projectRoot, string $profile, string $server): bool
+{
+    $directory = rtrim($projectRoot, '/\\') . '/.agents';
+    if (!is_dir($directory) && !mkdir($directory, 0755, true) && !is_dir($directory)) {
+        return false;
+    }
+    $data = [
+        'project_type' => $profile === 'migration' ? 'pm3-pm4-migration-project' : 'pm4-vue-project',
+        'profile' => $profile,
+        'mcp_studio' => $server === '' ? null : rtrim($server, '/') . processmakerMcpServers()['processmaker-mcp-studio'],
+        'skills_lock' => 'pm-skills-lock.json',
+    ];
+    $encoded = json_encode($data, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES);
+
+    return $encoded !== false && file_put_contents($directory . '/pm-project.json', $encoded . "\n") !== false;
+}
+
 function ensureMigrationDirectories(string $projectRoot): void
 {
     foreach (['migration/inputs', 'migration/outputs'] as $dir) {
@@ -343,7 +365,8 @@ MD;
 }
 
 /**
- * Package-owned deploy skills that must survive `npx skills add`.
+ * Deploy skills that ship with the skeleton in .agents/skills. Skills installed later through MCP Studio
+ * are recorded in pm-skills-lock.json and never replace them.
  *
  * @return list<string>
  */
@@ -354,127 +377,6 @@ function packageUpsertSkillNames(): array
         'upsert-screen-yaml',
         'upsert-process-bpmn',
     ];
-}
-
-function copyDirectoryRecursive(string $source, string $destination): bool
-{
-    if (!is_dir($source)) {
-        return false;
-    }
-    if (!is_dir($destination) && !mkdir($destination, 0755, true) && !is_dir($destination)) {
-        return false;
-    }
-
-    $handle = opendir($source);
-    if ($handle === false) {
-        return false;
-    }
-
-    while (($entry = readdir($handle)) !== false) {
-        if ($entry === '.' || $entry === '..') {
-            continue;
-        }
-        $from = $source . DIRECTORY_SEPARATOR . $entry;
-        $to = $destination . DIRECTORY_SEPARATOR . $entry;
-        if (is_dir($from)) {
-            if (!copyDirectoryRecursive($from, $to)) {
-                closedir($handle);
-                return false;
-            }
-            continue;
-        }
-        if (!copy($from, $to)) {
-            closedir($handle);
-            return false;
-        }
-    }
-
-    closedir($handle);
-    return true;
-}
-
-function removeDirectoryRecursive(string $path): void
-{
-    if (!is_dir($path)) {
-        return;
-    }
-
-    $handle = opendir($path);
-    if ($handle === false) {
-        return;
-    }
-
-    while (($entry = readdir($handle)) !== false) {
-        if ($entry === '.' || $entry === '..') {
-            continue;
-        }
-        $target = $path . DIRECTORY_SEPARATOR . $entry;
-        if (is_dir($target)) {
-            removeDirectoryRecursive($target);
-            continue;
-        }
-        @unlink($target);
-    }
-
-    closedir($handle);
-    @rmdir($path);
-}
-
-/**
- * @return string|null Absolute backup directory, or null when nothing was copied.
- */
-function backupPackageUpsertSkills(string $projectRoot): ?string
-{
-    $skillsRoot = rtrim($projectRoot, '/\\') . '/.agents/skills';
-    $backupRoot = sys_get_temp_dir() . '/pm-package-upsert-' . bin2hex(random_bytes(4));
-    $copied = 0;
-
-    foreach (packageUpsertSkillNames() as $name) {
-        $source = $skillsRoot . '/' . $name;
-        if (!is_dir($source)) {
-            continue;
-        }
-        if (!copyDirectoryRecursive($source, $backupRoot . '/' . $name)) {
-            removeDirectoryRecursive($backupRoot);
-            return null;
-        }
-        $copied++;
-    }
-
-    return $copied > 0 ? $backupRoot : null;
-}
-
-/**
- * @param callable(string): void $ok
- * @param callable(string): void $warn
- */
-function restorePackageUpsertSkills(string $projectRoot, ?string $backupRoot, callable $ok, callable $warn): void
-{
-    if ($backupRoot === null || !is_dir($backupRoot)) {
-        return;
-    }
-
-    $skillsRoot = rtrim($projectRoot, '/\\') . '/.agents/skills';
-    if (!is_dir($skillsRoot) && !mkdir($skillsRoot, 0755, true) && !is_dir($skillsRoot)) {
-        $warn('Could not recreate .agents/skills to restore upsert skills.');
-        removeDirectoryRecursive($backupRoot);
-        return;
-    }
-
-    foreach (packageUpsertSkillNames() as $name) {
-        $source = $backupRoot . '/' . $name;
-        $destination = $skillsRoot . '/' . $name;
-        if (!is_dir($source) || is_dir($destination)) {
-            continue;
-        }
-        if (copyDirectoryRecursive($source, $destination)) {
-            $ok('Restored package skill ' . $name);
-            continue;
-        }
-        $warn('Could not restore package skill ' . $name);
-    }
-
-    removeDirectoryRecursive($backupRoot);
 }
 
 /**
@@ -589,75 +491,16 @@ searchDirectoryFiles(getcwd() . '/', 'packageSkeleton', $camel, $replacedCount, 
 $ok("Updated {$replacedCount} file(s)");
 echo "\n";
 
-// PM4 Skills.
-$pm4Skills = [
-    'pm4-action-by-email',
-    'pm4-bpmn-beautify',
-    'pm4-collection',
-    'pm4-data-connector',
-    'pm4-decision-table',
-    'pm4-docusign',
-    'pm4-expressions',
-    'pm4-flow-genie',
-    'pm4-form-manual-task',
-    'pm4-idp',
-    'pm4-overview',
-    'pm4-pdf-generator',
-    'pm4-pm-block',
-    'pm4-process',
-    'pm4-process-health',
-    'pm4-process-refactor',
-    'pm4-screen',
-    'pm4-script',
-    'pm4-send-email',
-    'pm4-signal',
-    'pm4-slack',
-    'pm4-sub-process',
-    'pm4-uipath',
-    'pm4-web-entry',
-    'vue2-pm4-patterns',
-];
-$pm3Skills = [
-    'pm3-actions-by-email',
-    'pm3-case-scheduler',
-    'pm3-case-tracker',
-    'pm3-classic-process',
-    'pm3-consolidated',
-    'pm3-custom-cases-list',
-    'pm3-db-connection',
-    'pm3-dynaform',
-    'pm3-email-template',
-    'pm3-expressions',
-    'pm3-input-document',
-    'pm3-message-type',
-    'pm3-output-document',
-    'pm3-overview',
-    'pm3-pm-table',
-    'pm3-process',
-    'pm3-report-table',
-    'pm3-trigger',
-    'pm3-variables',
-    'pm3-web-entry',
-];
-$migrationSkills = [
-    'pm-analyze',
-    'pm3-pm4-email-notifications',
-    'pm3-pm4-input-documents',
-    'pm3-pm4-migration',
-    'pm3-pm4-output-documents',
-    'pm3-pm4-subprocess',
-    'pm3-pm4-triggers',
-    'pm3-pm4-web-entry',
-];
-
+// The profile only records the project type. The agent installs the matching skills through MCP Studio in its
+// first session (AGENTS.md › First session), so the wizard needs no network access for skills.
 $skillsProfile = strtolower(trim((string) getenv('PM_SKILLS_PROFILE')));
 if (!in_array($skillsProfile, ['migration', 'pm4'], true)) {
     $skillsProfile = '';
     if (function_exists('stream_isatty') && stream_isatty(STDIN)) {
         $hr('skills');
         echo $cyan('  › ') . $bold('Project type') . "\n\n";
-        echo '    ' . $paint('1;36', '1') . '  Migration  ' . $dim('(PM3 → PM4 + migration skills)') . "\n";
-        echo '    ' . $paint('1;36', '2') . '  PM4 only   ' . $dim('(pm4 skills)') . "\n\n";
+        echo '    ' . $paint('1;36', '1') . '  Migration  ' . $dim('(PM3 → PM4 + migration skills, installed via MCP Studio)') . "\n";
+        echo '    ' . $paint('1;36', '2') . '  PM4 only   ' . $dim('(pm4 skills, installed via MCP Studio)') . "\n\n";
 
         while ($skillsProfile === '') {
             $answer = strtolower($ask('Option [1/2]: '));
@@ -670,6 +513,9 @@ if (!in_array($skillsProfile, ['migration', 'pm4'], true)) {
             }
         }
         echo "\n";
+    } else {
+        $skillsProfile = 'pm4';
+        $warn('No PM_SKILLS_PROFILE provided; using the pm4 profile (set PM_SKILLS_PROFILE=migration for PM3 → PM4 migration).');
     }
 }
 
@@ -697,7 +543,7 @@ if ($processmakerServer !== '') {
     $server = rtrim($processmakerServer, '/');
     $info('Setting server → ' . $bold($server));
     writeMcpConfig($projectRoot, $server);
-    $ok('Wrote .mcp.json, .cursor/mcp.json, .vscode/mcp.json and opencode.json (4 MCP servers)');
+    $ok('Wrote .mcp.json, .cursor/mcp.json, .vscode/mcp.json and opencode.json (' . count(processmakerMcpServers()) . ' MCP servers)');
     writeEnvExample($projectRoot, $server);
     $ok('Wrote .env.example');
     if ($syncToken !== '') {
@@ -729,45 +575,14 @@ if ($skillsProfile === 'migration') {
     echo "\n";
 }
 
-$upsertSkillsBackup = null;
-
-if ($skillsProfile === '') {
-    $warn('No skills profile provided; skipping skills installation.');
+$hr('skills');
+if (writeProjectProfile($projectRoot, $skillsProfile, $processmakerServer)) {
+    $ok('Wrote .agents/pm-project.json (' . $skillsProfile . ' profile)');
 } else {
-    $selectedSkills = $skillsProfile === 'pm4'
-        ? $pm4Skills
-        : array_merge($pm3Skills, $pm4Skills, $migrationSkills);
-
-    $skillsSource = 'processmaker/skills';
-    $skillsBranch = trim((string) getenv('PM_SKILLS_BRANCH'));
-    if ($skillsBranch !== '') {
-        if (preg_match('/[#\s]/', $skillsBranch) === 1) {
-            $warn('PM_SKILLS_BRANCH must not contain # or spaces; using default skills source.');
-        } else {
-            $skillsSource .= '#' . $skillsBranch;
-        }
-    }
-
-    $command = 'npx skills add ' . escapeshellarg($skillsSource) . ' -y';
-    foreach ($selectedSkills as $skill) {
-        $command .= ' --skill ' . escapeshellarg($skill);
-    }
-
-    $hr('install');
-    $upsertSkillsBackup = backupPackageUpsertSkills($projectRoot);
-    if ($upsertSkillsBackup === null) {
-        $warn('Could not backup package upsert skills before install; continuing.');
-    }
-    $info('Installing ProcessMaker skills (' . $bold($skillsProfile) . ', ' . count($selectedSkills) . ' skills from ' . $bold($skillsSource) . ')...');
-    echo $dim('    ' . $command) . "\n\n";
-    passthru($command, $skillsExitCode);
-    restorePackageUpsertSkills($projectRoot, $upsertSkillsBackup, $ok, $warn);
-    if ($skillsExitCode !== 0) {
-        $warn("Failed to install ProcessMaker skills (exit code {$skillsExitCode}).");
-    } else {
-        $ok('Skills installed successfully');
-    }
+    $warn('Could not write .agents/pm-project.json; tell the agent the project type yourself.');
 }
+$info('Skills are installed through MCP Studio in your first agent session: see ' . $bold('AGENTS.md') . ' › First session.');
+echo "\n";
 
 $hr('package-skills');
 assertPackageUpsertSkills($projectRoot, $ok, $warn);
@@ -793,11 +608,12 @@ if ($pluginRepo !== '') {
     echo '    ' . $step++ . '. Admin › Plugins › Plugin: enter the repository URL and click Save to install' . "\n";
 }
 if ($processmakerServer !== '') {
-    echo '    ' . $step++ . '. MCP (OAuth): authorize the 4 ProcessMaker servers in Claude Code, Cursor (.cursor/mcp.json), VS Code (.vscode/mcp.json) or OpenCode (opencode.json)' . "\n";
+    echo '    ' . $step++ . '. MCP (OAuth): authorize the ' . count(processmakerMcpServers()) . ' ProcessMaker servers in Claude Code, Cursor (.cursor/mcp.json), VS Code (.vscode/mcp.json) or OpenCode (opencode.json)' . "\n";
     echo '       Codex:' . "\n";
     foreach (codexMcpCommands($processmakerServer) as $codexCommand) {
         echo '         ' . $dim($codexCommand) . "\n";
     }
+    echo '    ' . $step++ . '. First agent session: authorize processmaker-mcp-studio, then ask the agent to install the skills (AGENTS.md › First session)' . "\n";
     echo '    ' . $step++ . '. Required: create an API token at ' . rtrim($processmakerServer, '/') . '/admin/users (your user > API Tokens > New Token) and set PM_SYNC_TOKEN in .env' . "\n";
 }
 if ($skillsProfile === 'migration') {
