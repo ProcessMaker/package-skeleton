@@ -24,7 +24,7 @@ composer create-project --stability=dev processmaker/package-skeleton:dev-featur
 
 The post-install wizard checks the requirements (it stops if Node.js is missing), asks for **Migration**, **PM4 with Vue**, or **PM4 classic**, then **ProcessMaker URL**, **API token** (optional), writes the MCP config for Claude Code (`.mcp.json`), Cursor (`.cursor/mcp.json`), VS Code (`.vscode/mcp.json`) and OpenCode (`opencode.json`) with the 5 ProcessMaker MCP servers (mcp-studio, processes, screens, data-connectors, flow-genies), writes `.env.example`, and writes a short `AGENTS.md` instructing agents to call `get-project-context` with the selected `project_type`. **The wizard does not install skills and needs no GitHub access for them**: the first agent session installs them through the `mcp-studio` server. Authorize the MCP servers with OAuth in your IDE. For Codex, the wizard prints the `codex mcp add` / `codex mcp login` commands to run. The target must have MCP Studio installed and expose `/mcp/mcp-studio`. The wizard does not itself call the MCP tool; the agent calls it when working on the project.
 
-Asset publish (PM4 core deploy APIs; set `PM_BASE_URL` / `PM_SYNC_TOKEN`), in order:
+Asset publish, in order. With `processmaker-mcp-studio` connected the agent uses the `upsert-*` MCP tools (no token). The CLI scripts below call the MCP Studio deploy API and need `PM_BASE_URL` / `PM_SYNC_TOKEN`; the MCP Studio plugin must be installed and enabled on the instance. The scripts come from the MCP Studio skills catalog, not from this repository: the first agent session installs them with the profile, so they do not exist right after `composer create-project`:
 
 ```bash
 php .agents/skills/upsert-script-php/scripts/upsert-script.php projects/{slug}/scripts/my-script.php
@@ -44,7 +44,7 @@ PM_PLUGIN_REPO=https://github.com/my-org/my-package.git PM_PLUGIN_BRANCH=main \
 | --- | --- |
 | `PM_SKILLS_PROFILE` | `pm4-vue` (PM4 Vue), `pm4-classic` (PM4 classic), or `migration` (PM3 → PM4). `pm4` remains an alias for `pm4-vue`. Exact tool values `pm4-vue-project`, `pm4-classic-project`, and `pm3-pm4-migration-project` are also accepted. An invalid value fails; without a value in non-interactive mode the agent must determine the type. Skills are installed through MCP Studio by the agent, not by the wizard. |
 | `PM_BASE_URL` | ProcessMaker URL used for the MCP config and `.env`. `NAYRA_SERVER` is still accepted as an alias. |
-| `PM_SYNC_TOKEN` | Required. ProcessMaker API token for the `upsert-*` deploy scripts (create it at `<PM_BASE_URL>/admin/users` > your user > API Tokens). Written to `.env` (git-ignored). It is not used for MCP, which uses OAuth. |
+| `PM_SYNC_TOKEN` | Optional. ProcessMaker API token for the `upsert-*` deploy scripts (create it at `<PM_BASE_URL>/admin/users` > your user > API Tokens). Written to `.env` (git-ignored). Only the CLI fallback needs it: the MCP tools (including the `upsert-*` ones) use OAuth. |
 | `PM_PLUGIN_REPO` | `https://` URL of the plugin's git repository. The repository name **must equal the package name** (the wizard stops otherwise): ProcessMaker installs the plugin as `storage/plugins/{repo-name}` and runs `{repo-name}:install`. The wizard then runs `git init`, sets the branch and adds `origin`. |
 | `PM_PLUGIN_BRANCH` | Branch to use with `PM_PLUGIN_REPO`. Defaults to `main`. |
 
