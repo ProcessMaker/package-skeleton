@@ -14,7 +14,7 @@ Node.js 20 is end-of-life and no longer receives security fixes, so it is reject
 
 Check them with `composer doctor` (or `composer run-script doctor` / `php setup/requirements.php`; the last also supports `--json`). It exits with a non-zero code when something is missing.
 
-Tests run inside ProcessMaker core, not standalone: see "PHPUnit development" in [AGENTS.md](AGENTS.md).
+Package PHP tests normally run inside ProcessMaker core: `./vendor/bin/phpunit storage/plugins/{package-name}/tests/{test_path}`. The setup wizard integration test runs independently: `php tests/setup/project-context-wizard-test.php`.
 
 ## Create project (recommended)
 
@@ -22,7 +22,7 @@ Tests run inside ProcessMaker core, not standalone: see "PHPUnit development" in
 composer create-project --stability=dev processmaker/package-skeleton:dev-feature/FOUR-34328 my-package
 ```
 
-The post-install wizard checks the requirements (it stops if Node.js is missing), asks for **Migration** or **PM4 only**, then **ProcessMaker URL**, **API token** (optional), writes the MCP config for Claude Code (`.mcp.json`), Cursor (`.cursor/mcp.json`), VS Code (`.vscode/mcp.json`) and OpenCode (`opencode.json`) with the 5 ProcessMaker MCP servers (mcp-studio, processes, screens, data-connectors, flow-genies), writes `.env.example`, and records the project type in `.agents/pm-project.json`. **The wizard does not install skills and needs no GitHub access for them**: the first agent session installs them through the `mcp-studio` server (see [First session](AGENTS.md#first-session-instructions-and-skills-through-mcp-studio)). Authorize the MCP servers with OAuth in your IDE. For Codex, the wizard prints the `codex mcp add` / `codex mcp login` commands to run.
+The post-install wizard checks the requirements (it stops if Node.js is missing), asks for **Migration**, **PM4 with Vue**, or **PM4 classic**, then **ProcessMaker URL**, **API token** (optional), writes the MCP config for Claude Code (`.mcp.json`), Cursor (`.cursor/mcp.json`), VS Code (`.vscode/mcp.json`) and OpenCode (`opencode.json`) with the 5 ProcessMaker MCP servers (mcp-studio, processes, screens, data-connectors, flow-genies), writes `.env.example`, and writes a short `AGENTS.md` instructing agents to call `get-project-context` with the selected `project_type`. **The wizard does not install skills and needs no GitHub access for them**: the first agent session installs them through the `mcp-studio` server. Authorize the MCP servers with OAuth in your IDE. For Codex, the wizard prints the `codex mcp add` / `codex mcp login` commands to run. The target must have MCP Studio installed and expose `/mcp/mcp-studio`. The wizard does not itself call the MCP tool; the agent calls it when working on the project.
 
 Asset publish (PM4 core deploy APIs; set `PM_BASE_URL` / `PM_SYNC_TOKEN`), in order:
 
@@ -42,13 +42,15 @@ PM_PLUGIN_REPO=https://github.com/my-org/my-package.git PM_PLUGIN_BRANCH=main \
 
 | Variable | Meaning |
 | --- | --- |
-| `PM_SKILLS_PROFILE` | `pm4` (PM4 skills) or `migration` (PM3 + PM4 + migration skills). It is only recorded in `.agents/pm-project.json`; the agent installs the matching skills through MCP Studio. Defaults to `pm4` when not set in a non-interactive run. |
+| `PM_SKILLS_PROFILE` | `pm4-vue` (PM4 Vue), `pm4-classic` (PM4 classic), or `migration` (PM3 → PM4). `pm4` remains an alias for `pm4-vue`. Exact tool values `pm4-vue-project`, `pm4-classic-project`, and `pm3-pm4-migration-project` are also accepted. An invalid value fails; without a value in non-interactive mode the agent must determine the type. Skills are installed through MCP Studio by the agent, not by the wizard. |
 | `PM_BASE_URL` | ProcessMaker URL used for the MCP config and `.env`. `NAYRA_SERVER` is still accepted as an alias. |
 | `PM_SYNC_TOKEN` | Required. ProcessMaker API token for the `upsert-*` deploy scripts (create it at `<PM_BASE_URL>/admin/users` > your user > API Tokens). Written to `.env` (git-ignored). It is not used for MCP, which uses OAuth. |
 | `PM_PLUGIN_REPO` | `https://` URL of the plugin's git repository. The repository name **must equal the package name** (the wizard stops otherwise): ProcessMaker installs the plugin as `storage/plugins/{repo-name}` and runs `{repo-name}:install`. The wizard then runs `git init`, sets the branch and adds `origin`. |
 | `PM_PLUGIN_BRANCH` | Branch to use with `PM_PLUGIN_REPO`. Defaults to `main`. |
 
 ## Install the plugin in ProcessMaker
+
+The PM4 classic profile does not install a project plugin; its screens and scripts must use capabilities already available on the target instance. The following plugin installation applies to projects that require a plugin.
 
 ProcessMaker installs a plugin with `git clone`, `composer install` and `{package-name}:install` (which publishes the assets). It **never runs `npm`**, so build and commit the assets first:
 
@@ -78,7 +80,7 @@ npm run prod
 
 Storybook runs on port 7007 (`npm run storybook`, `npm run test-storybook`).
 
-For Screen Builder screens (YAML + `VueComponentRenderTemplate`), place Vue SFCs under `resources/js/projects/{camelSlug}/{screenFolder}/` (shared pieces in `resources/js/projects/{camelSlug}/shared/` or plugin-wide `resources/js/projects/shared/`), register them in `resources/js/designer/public-screen-components.json`, then `npm run prod` and publish assets on ProcessMaker. See §4 of [AGENTS.md](AGENTS.md) and [ai-docs/screen-builder.md](ai-docs/screen-builder.md).
+For PM4 Vue Screen Builder screens (YAML + `VueComponentRenderTemplate`), place Vue SFCs under `resources/js/projects/{camelSlug}/{screenFolder}/` (shared pieces in `resources/js/projects/{camelSlug}/shared/` or plugin-wide `resources/js/projects/shared/`), register them in `resources/js/designer/public-screen-components.json`, then `npm run prod` and publish assets on ProcessMaker. See the instructions returned by `get-project-context` and [ai-docs/screen-builder.md](ai-docs/screen-builder.md). The PM4 classic profile must use standard controls and must not create Vue components or PHP plugin classes.
 
 ## Navigation and testing
 * Navigate to administration tab in your ProcessMaker 4

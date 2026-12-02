@@ -53,7 +53,7 @@ When a root SFC declares local children for Screen Builder (`components` in YAML
 
 The glob in `customComponents.js` covers every `.vue` under `resources/js/projects/`. A key pointing to a missing file causes runtime error: `No SFC bundled for <key>`.
 
-Folder layout, promotion rules (screen → project `shared/` → plugin `shared/`), and step-by-step registration: root [AGENTS.md](../AGENTS.md) §4.1–4.2. Vue components created while authoring screens (including through the ProcessMaker Screens MCP) always live in this package, never in `package-plg`.
+Folder layout, promotion rules (screen → project `shared/` → plugin `shared/`), and step-by-step registration: the project context returned by `get-project-context`. Vue components created while authoring screens (including through the ProcessMaker Screens MCP) always live in this package, never in `package-plg`.
 
 ## YAML and handlerVue
 

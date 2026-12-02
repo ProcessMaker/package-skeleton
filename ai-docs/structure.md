@@ -63,7 +63,7 @@ database/migrations/                   # {prefix}_* tables
 
 ## Vue + Storybook
 
-One package (plugin) holds several projects (processes). Vue mirrors that: plugin-wide shared → project → screen. Folder names are **camelCase** (`project-name` → `projectName`). Rules for promotion and registration: root [AGENTS.md](../AGENTS.md) §4.1–4.2.
+One package (plugin) holds several projects (processes). Vue mirrors that: plugin-wide shared → project → screen. Folder names are **camelCase** (`project-name` → `projectName`). Rules for promotion and registration: the project context returned by `get-project-context`.
 
 `shared` and `components` are literal directory names. Create `components/`, `composables/`, `api/`, or `styles/` only when a file goes inside. Never `mkdir {components}` — zsh keeps the braces in the folder name.
 
