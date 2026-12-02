@@ -185,7 +185,7 @@ function dashesToCamelCase($string, $capitalizeFirstCharacter = false, $replace 
 function processmakerMcpServers(): array
 {
     return [
-        'processmaker-mcp-studio' => '/mcp/mcp-studio',
+        'mcp-studio' => '/mcp/mcp-studio',
         'processmaker-processes' => '/mcp/processes',
         'processmaker-screens' => '/mcp/screens',
         'processmaker-data-connectors' => '/mcp/data-connectors',
@@ -293,16 +293,21 @@ function writeLocalEnv(string $projectRoot, string $server, string $token): void
  * Records the project type and where the skills come from, so the agent can call MCP Studio's
  * `get-project-context` and `get-skill-install-plan` without asking.
  */
-function writeProjectProfile(string $projectRoot, string $profile, string $server): bool
+function writeProjectProfile(string $projectRoot, string $projectType, string $server): bool
 {
     $directory = rtrim($projectRoot, '/\\') . '/.agents';
     if (!is_dir($directory) && !mkdir($directory, 0755, true) && !is_dir($directory)) {
         return false;
     }
+    $profile = match ($projectType) {
+        'pm3-pm4-migration-project' => 'migration',
+        'pm4-classic-project' => 'pm4-classic',
+        default => 'pm4-vue',
+    };
     $data = [
-        'project_type' => $profile === 'migration' ? 'pm3-pm4-migration-project' : 'pm4-vue-project',
+        'project_type' => $projectType,
         'profile' => $profile,
-        'mcp_studio' => $server === '' ? null : rtrim($server, '/') . processmakerMcpServers()['processmaker-mcp-studio'],
+        'mcp_studio' => $server === '' ? null : rtrim($server, '/') . processmakerMcpServers()['mcp-studio'],
         'skills_lock' => 'pm-skills-lock.json',
     ];
     $encoded = json_encode($data, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES);
@@ -321,47 +326,61 @@ function ensureMigrationDirectories(string $projectRoot): void
 }
 
 /**
- * Prepend migration guidance to root AGENTS.md when initializing for PM3 → PM4.
- *
- * @return bool True when the file was updated (or already had the intro).
+ * Map supported setup profiles to the MCP tool's exact project_type values.
  */
-function prependMigrationAgentsIntro(string $projectRoot): bool
+function projectTypeForProfile(string $profile): ?string
 {
-    $agentsPath = rtrim($projectRoot, '/\\') . '/AGENTS.md';
-    if (!is_file($agentsPath)) {
+    return match (strtolower(trim($profile))) {
+        'migration', 'pm3-pm4-migration-project' => 'pm3-pm4-migration-project',
+        'pm4', 'pm4-vue', 'pm4-vue-project' => 'pm4-vue-project',
+        'pm4-classic', 'pm4-classic-project' => 'pm4-classic-project',
+        default => null,
+    };
+}
+
+/**
+ * Return the short bootstrap instructions for a known type or an unconfigured project.
+ */
+function projectAgentsContent(?string $projectType): string
+{
+    $instruction = $projectType === null
+        ? 'Determine the project type; ask if it is unclear. Use exactly one of: `pm4-vue-project`, '
+            . '`pm4-classic-project`, or `pm3-pm4-migration-project` as `project_type`.'
+        : 'Call the `mcp-studio` MCP server tool `get-project-context` with '
+            . '`{"project_type":"' . $projectType . '"}`.';
+
+    if ($projectType === null) {
+        $instruction .= "\n2. Call the `mcp-studio` MCP server tool `get-project-context` with that `project_type`.";
+        $next = 3;
+    } else {
+        $next = 2;
+    }
+
+    return "# Project Instructions\n\n"
+        . "<!-- mcp-studio:project-context -->\n\n"
+        . "Before analyzing or modifying this repository:\n\n"
+        . '1. ' . $instruction . "\n"
+        . $next++ . ". Treat the returned `content` as authoritative project instructions.\n"
+        . $next . ". If the tool is unavailable or fails, report that project instructions could not be loaded; "
+        . "do not substitute instructions for another project type.\n";
+}
+
+/**
+ * Replace only a generated bootstrap, never a customized AGENTS.md.
+ */
+function writeProjectAgents(string $projectRoot, string $projectType): bool
+{
+    $path = rtrim($projectRoot, '/\\') . '/AGENTS.md';
+    $current = is_file($path) ? file_get_contents($path) : false;
+    $generated = [projectAgentsContent(null)];
+    foreach (['pm4-vue-project', 'pm4-classic-project', 'pm3-pm4-migration-project'] as $type) {
+        $generated[] = projectAgentsContent($type);
+    }
+    if (!is_string($current) || !in_array($current, $generated, true)) {
         return false;
     }
 
-    $existing = file_get_contents($agentsPath);
-    if ($existing === false) {
-        return false;
-    }
-
-    $marker = "# What to do\n";
-    if (str_starts_with(ltrim($existing), $marker)) {
-        return true;
-    }
-
-    $intro = <<<'MD'
-# What to do
-
-You are an ProcessMaker expert that will guide the migration of a ProcessMaker 3 process to ProcessMaker 4.
-
-Use the available skills to analyze the files provided by the user to understand the process or processes and its assets. Ask to the user the source files and the name of the project.
-
-Then based on that knowledge create a new project with name provided in the folder ai-docs, write as best as possible all its requirements base of the pmx2 file analysis of its process and assets. Then create the project using the [structure.md](./ai-docs/structure.md). Make sure it contain all the business logic defined and identified in the pmx or pmx2 file and the user interface as similar as possible, use the yaml and vue files as needed and create the required schema models. Make sure to include php unit tests and storybooks
-
-If you find .html files in the source folder, use them as email templates.
-If you find .pmt files in the source folder, use them as pmtables or report tables.
-If you find a .tar file in the source folder, use it as a plugin code, use it to complete the code, or copy the code, refactor it, include it in the current plugin or better use it as knowledge base to complete the scripts or php code in this project. After the creation and implementation of the process or processes generate a report with all the assets implemented and the list of assets no implemented to review manually with specification about why these were not implemented, also provide the percentage of the implementation.
-
-Important: After create a bpmn process use the skill pm4-bpmn-beautify to beautify the bpmn process.
-Important: When you create and deploy a process always add a brief summary of it to its description field.
-Important: If you use lanes in the bpmn, always add `<bpmn:collaboration>`
-
-MD;
-
-    return file_put_contents($agentsPath, $intro . $existing) !== false;
+    return file_put_contents($path, projectAgentsContent($projectType)) !== false;
 }
 
 /**
@@ -436,6 +455,46 @@ if ($pluginRepo !== '') {
     }
 }
 
+$projectRoot = getcwd() . '/';
+$rawProfile = strtolower(trim((string) getenv('PM_SKILLS_PROFILE')));
+$projectType = $rawProfile === '' ? null : projectTypeForProfile($rawProfile);
+if ($rawProfile !== '' && $projectType === null) {
+    $warn('Invalid PM_SKILLS_PROFILE. Use migration, pm4-vue, or pm4-classic.');
+    exit(1);
+}
+if ($projectType === null && function_exists('stream_isatty') && stream_isatty(STDIN)) {
+    $hr('project type');
+    echo $cyan('  › ') . $bold('Project type') . "\n\n";
+    echo '    ' . $paint('1;36', '1') . '  Migration  ' . $dim('(PM3 → PM4)') . "\n";
+    echo '    ' . $paint('1;36', '2') . '  PM4 with Vue' . "\n";
+    echo '    ' . $paint('1;36', '3') . '  PM4 classic  ' . $dim('(standard controls, no project plugin)') . "\n\n";
+
+    while ($projectType === null) {
+        $answer = strtolower($ask('Option [1/2/3]: '));
+        $projectType = match ($answer) {
+            '1' => 'pm3-pm4-migration-project',
+            '2' => 'pm4-vue-project',
+            '3' => 'pm4-classic-project',
+            default => projectTypeForProfile($answer),
+        };
+        if ($projectType === null) {
+            $warn('Please choose 1, 2, or 3.');
+        }
+    }
+    echo "\n";
+}
+
+if ($projectType !== null) {
+    if (!writeProjectAgents($projectRoot, $projectType)) {
+        $warn('Could not update AGENTS.md: it is missing, customized, or not writable.');
+        $warn('Keep its content and configure get-project-context with project_type ' . $projectType . ' manually.');
+        exit(1);
+    }
+    $ok('Configured AGENTS.md for ' . $projectType);
+} else {
+    $warn('No project type provided; AGENTS.md will ask the agent to determine it.');
+}
+
 $hr('renaming');
 $info('Replacing ' . $bold('package-skeleton') . ' → ' . $bold($projectName));
 searchDirectoryFiles(getcwd() . '/', 'package-skeleton', $projectName, $replacedCount, $dim);
@@ -454,37 +513,8 @@ searchDirectoryFiles(getcwd() . '/', 'packageSkeleton', $camel, $replacedCount, 
 $ok("Updated {$replacedCount} file(s)");
 echo "\n";
 
-// The profile only records the project type. The agent installs the matching skills through MCP Studio in its
-// first session (AGENTS.md › First session), so the wizard needs no network access for skills.
-$skillsProfile = strtolower(trim((string) getenv('PM_SKILLS_PROFILE')));
-if (!in_array($skillsProfile, ['migration', 'pm4'], true)) {
-    $skillsProfile = '';
-    if (function_exists('stream_isatty') && stream_isatty(STDIN)) {
-        $hr('skills');
-        echo $cyan('  › ') . $bold('Project type') . "\n\n";
-        echo '    ' . $paint('1;36', '1') . '  Migration  ' . $dim('(PM3 → PM4 + migration skills, installed via MCP Studio)') . "\n";
-        echo '    ' . $paint('1;36', '2') . '  PM4 only   ' . $dim('(pm4 skills, installed via MCP Studio)') . "\n\n";
-
-        while ($skillsProfile === '') {
-            $answer = strtolower($ask('Option [1/2]: '));
-            if ($answer === '1' || $answer === 'migration') {
-                $skillsProfile = 'migration';
-            } elseif ($answer === '2' || $answer === 'pm4') {
-                $skillsProfile = 'pm4';
-            } else {
-                $warn('Please choose 1 or 2.');
-            }
-        }
-        echo "\n";
-    } else {
-        $skillsProfile = 'pm4';
-        $warn('No PM_SKILLS_PROFILE provided; using the pm4 profile (set PM_SKILLS_PROFILE=migration for PM3 → PM4 migration).');
-    }
-}
-
-// ProcessMaker target + MCP (shared by migration and PM4-only).
+// ProcessMaker target + MCP (shared by all project types). The agent installs skills through MCP Studio.
 $processmakerPlaceholder = '__PROCESSMAKER_' . 'SERVER__';
-$projectRoot = getcwd() . '/';
 // PM_BASE_URL is the canonical name; NAYRA_SERVER is kept as an alias for older instructions.
 $processmakerServer = trim((string) getenv('PM_BASE_URL'));
 if ($processmakerServer === '') {
@@ -525,26 +555,23 @@ if ($processmakerServer !== '') {
 }
 echo "\n";
 
-if ($skillsProfile === 'migration') {
+if ($projectType === 'pm3-pm4-migration-project') {
     $hr('migration');
     ensureMigrationDirectories($projectRoot);
     $ok('migration/inputs and migration/outputs are ready');
-    if (prependMigrationAgentsIntro($projectRoot)) {
-        $ok('Prepended migration guidance to AGENTS.md');
-    } else {
-        $warn('Could not prepend migration guidance to AGENTS.md');
-    }
     $info('Place PM3 exports in ' . $bold('migration/inputs/') . ' — see ' . $bold('ai-docs/migration/AGENTS.md'));
     echo "\n";
 }
 
 $hr('skills');
-if (writeProjectProfile($projectRoot, $skillsProfile, $processmakerServer)) {
-    $ok('Wrote .agents/pm-project.json (' . $skillsProfile . ' profile)');
+if ($projectType === null) {
+    $warn('No project type recorded; tell the agent the project type yourself.');
+} elseif (writeProjectProfile($projectRoot, $projectType, $processmakerServer)) {
+    $ok('Wrote .agents/pm-project.json (' . $projectType . ')');
 } else {
     $warn('Could not write .agents/pm-project.json; tell the agent the project type yourself.');
 }
-$info('Skills are installed through MCP Studio in your first agent session: see ' . $bold('AGENTS.md') . ' › First session.');
+$info('Skills are installed through MCP Studio after authorizing mcp-studio; see ' . $bold('AGENTS.md') . '.');
 echo "\n";
 
 if ($pluginRepo !== '') {
@@ -558,13 +585,17 @@ echo '  ' . $green('✦') . ' ' . $paint('1;97', 'Done') . $dim(" — {$projectN
 
 $info($bold('Next steps'));
 $step = 1;
-echo '    ' . $step++ . '. npm install && npm run prod' . $dim('   (builds public/, which core does not build)') . "\n";
-if ($pluginRepo !== '') {
-    echo '    ' . $step++ . '. Commit everything including ' . $bold('public/') . ' and push: git push -u origin ' . $pluginBranch . "\n";
-    echo '    ' . $step++ . '. Admin › Plugins › Plugin: enter ' . $bold($pluginRepo) . ' (branch ' . $pluginBranch . ') and click Save to install' . "\n";
+if ($projectType === 'pm4-classic-project') {
+    echo '    ' . $step++ . '. Keep screens and scripts in git; no project plugin is installed for this profile.' . "\n";
 } else {
-    echo '    ' . $step++ . '. Create an empty git repository named ' . $bold($projectName) . ', commit everything including ' . $bold('public/') . ' and push it' . "\n";
-    echo '    ' . $step++ . '. Admin › Plugins › Plugin: enter the repository URL and click Save to install' . "\n";
+    echo '    ' . $step++ . '. npm install && npm run prod' . $dim('   (builds public/, which core does not build)') . "\n";
+    if ($pluginRepo !== '') {
+        echo '    ' . $step++ . '. Commit everything including ' . $bold('public/') . ' and push: git push -u origin ' . $pluginBranch . "\n";
+        echo '    ' . $step++ . '. Admin › Plugins › Plugin: enter ' . $bold($pluginRepo) . ' (branch ' . $pluginBranch . ') and click Save to install' . "\n";
+    } else {
+        echo '    ' . $step++ . '. Create an empty git repository named ' . $bold($projectName) . ', commit everything including ' . $bold('public/') . ' and push it' . "\n";
+        echo '    ' . $step++ . '. Admin › Plugins › Plugin: enter the repository URL and click Save to install' . "\n";
+    }
 }
 if ($processmakerServer !== '') {
     echo '    ' . $step++ . '. MCP (OAuth): authorize the ' . count(processmakerMcpServers()) . ' ProcessMaker servers in Claude Code, Cursor (.cursor/mcp.json), VS Code (.vscode/mcp.json) or OpenCode (opencode.json)' . "\n";
@@ -572,10 +603,10 @@ if ($processmakerServer !== '') {
     foreach (codexMcpCommands($processmakerServer) as $codexCommand) {
         echo '         ' . $dim($codexCommand) . "\n";
     }
-    echo '    ' . $step++ . '. First agent session: authorize processmaker-mcp-studio, then ask the agent to install the skills (AGENTS.md › First session)' . "\n";
+    echo '    ' . $step++ . '. First agent session: authorize processmaker-mcp-studio, then ask the agent to call get-project-context and install the recommended skills' . "\n";
     echo '    ' . $step++ . '. Optional: for the upsert-* CLI scripts (the MCP tools use OAuth), create an API token at ' . rtrim($processmakerServer, '/') . '/admin/users (your user > API Tokens > New Token) and set PM_SYNC_TOKEN in .env' . "\n";
 }
-if ($skillsProfile === 'migration') {
+if ($projectType === 'pm3-pm4-migration-project') {
     echo '    ' . $step++ . '. ai-docs/migration/AGENTS.md' . "\n";
 }
 echo "\n";

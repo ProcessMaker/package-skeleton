@@ -2,7 +2,7 @@
 
 Optional capability for packages created from Package Skeleton. Implement routes and controllers in **your** package slug (`{package-slug}`); this skeleton documents the pattern only — it does not ship the full administration stack by default.
 
-> **Package skeleton:** each PM4 package embeds `VueComponentRenderTemplate`, the catalog, and screen-builder IIFE builds locally. See [screen-builder.md](./screen-builder.md). The notes below apply to runtime behavior; administration DB APIs may live in optional packages. Code-owned SFCs always live in this package under `resources/js/projects/` (root [AGENTS.md](../AGENTS.md) §4.1); never create them in `package-plg`.
+> **Package skeleton:** each PM4 package embeds `VueComponentRenderTemplate`, the catalog, and screen-builder IIFE builds locally. See [screen-builder.md](./screen-builder.md). The notes below apply to runtime behavior; administration DB APIs may live in optional packages. Code-owned SFCs always live in this package under `resources/js/projects/` (see the project context returned by `get-project-context`); never create them in `package-plg`.
 
 ## Purpose
 
@@ -45,7 +45,7 @@ Canonical catalog path in git:
 resources/js/designer/public-screen-components.json
 ```
 
-Parent entries declare direct children in nested `components`; every child also needs a top-level `{ name, key }` entry. Register only roots with `registerPublicScreenComponent` in the applicable entrypoints. See root [AGENTS.md](../AGENTS.md) §4 Screens.
+Parent entries declare direct children in nested `components`; every child also needs a top-level `{ name, key }` entry. Register only roots with `registerPublicScreenComponent` in the applicable entrypoints. See the screen instructions returned by `get-project-context`.
 
 ## Screen Builder configuration
 
