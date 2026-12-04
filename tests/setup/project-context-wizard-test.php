@@ -55,6 +55,12 @@ function fixture(string $source, string $root, string $name): string
     copy($source . '/rename-project.php', $path . '/rename-project.php');
     copy($source . '/setup/requirements.php', $path . '/setup/requirements.php');
     copy($source . '/AGENTS.md', $path . '/AGENTS.md');
+    // Plugin-only stubs so classic pruning can be asserted.
+    mkdir($path . '/src', 0700, true);
+    file_put_contents($path . '/src/PackageServiceProvider.php', "<?php\n");
+    file_put_contents($path . '/composer.json', "{\"name\":\"processmaker/package-skeleton\"}\n");
+    file_put_contents($path . '/package.json', "{\"name\":\"package-skeleton\"}\n");
+    mkdir($path . '/projects', 0700, true);
     return $path;
 }
 
@@ -115,6 +121,11 @@ foreach ($profiles as $profile => $type) {
     verify(!file_exists($path . '/npx.log'), "Wizard must not install skills via npx for {$profile}");
     if ($type === 'pm4-classic-project') {
         verify(!str_contains($output, 'Admin › Plugins'), 'Classic must not request project plugin installation.');
+        // Plugin-only stubs created in the fixture must be pruned for classic.
+        verify(!is_dir($path . '/src'), 'Classic must prune src/');
+        verify(!is_file($path . '/composer.json'), 'Classic must prune composer.json');
+        verify(!is_file($path . '/package.json'), 'Classic must prune package.json');
+        verify(is_file($path . '/README.md') && str_contains(file_get_contents($path . '/README.md'), 'platform-only'), 'Classic README missing');
     }
     if ($type === 'pm3-pm4-migration-project') {
         verify(is_dir($path . '/migration/inputs') && is_dir($path . '/migration/outputs'), 'Migration directories missing.');

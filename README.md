@@ -50,7 +50,7 @@ PM_PLUGIN_REPO=https://github.com/my-org/my-package.git PM_PLUGIN_BRANCH=main \
 
 ## Install the plugin in ProcessMaker
 
-The PM4 classic profile does not install a project plugin; its screens and scripts must use capabilities already available on the target instance. The following plugin installation applies to projects that require a plugin.
+The PM4 classic profile is a **platform-only** workspace: the wizard prunes plugin code (`src/`, `composer.json`, Vue/Vite assets, etc.), keeps MCP configs and `projects/`, and does **not** install anything under Admin › Plugins. Screens must use standard Screen Builder controls. The following plugin installation applies to PM4 with Vue and Migration profiles.
 
 ProcessMaker installs a plugin with `git clone`, `composer install` and `{package-name}:install` (which publishes the assets). It **never runs `npm`**, so build and commit the assets first:
 
