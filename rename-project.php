@@ -101,65 +101,62 @@ foreach (requirementAdvisories($requirements) as $advisory) {
     echo "\n";
 }
 
+// Reject unsupported profiles before the Node hard-fail so classic gets a clear message even without Node.
+$rawProfileEarly = strtolower(trim((string) getenv('PM_SKILLS_PROFILE')));
+$projectType = $rawProfileEarly === '' ? null : projectTypeForProfile($rawProfileEarly);
+if ($rawProfileEarly !== '' && $projectType === null) {
+    $warn('Invalid PM_SKILLS_PROFILE. Use migration or pm4-vue.');
+    exit(1);
+}
+if ($projectType === 'pm4-classic-project') {
+    $warn('PM4 classic / platform-only does not use package-skeleton.');
+    $warn('Create a Designer Project without a plugin and use the MCP platform-only prompt (no create-project).');
+    echo "\n";
+    exit(1);
+}
+
+// Node and npm are needed to build the plugin assets (Vite, Storybook; core never runs npm), so stop before
+// renaming anything instead of ending up with a project that cannot be built.
+$nodeToolsMissing = array_values(array_intersect(failedRequirements($requirements), ['node', 'npm']));
+if ($nodeToolsMissing !== []) {
+    $warn('Missing or outdated: ' . implode(', ', $nodeToolsMissing) . ' (Node.js >= ' . REQUIRED_NODE_MAJOR . ' is required).');
+    $warn('Install Node.js, then run: php rename-project.php ' . basename(getcwd()));
+    echo "\n";
+    exit(1);
+}
+if (!requirementsPassed($requirements)) {
+    $warn('Some requirements are not met (' . implode(', ', failedRequirements($requirements)) . '). Continuing; run `composer doctor` for details.');
+    echo "\n";
+}
+
 $projectName = $argv[1];
 $hr('project');
 $info('Working directory: ' . $dim(getcwd()));
 $info('Package name:      ' . $bold($projectName));
 echo "\n";
 
-// Resolve the project type before the Node hard-fail so platform-only (classic) can skip Node/npm.
-$rawProfileEarly = strtolower(trim((string) getenv('PM_SKILLS_PROFILE')));
-$projectType = $rawProfileEarly === '' ? null : projectTypeForProfile($rawProfileEarly);
-if ($rawProfileEarly !== '' && $projectType === null) {
-    $warn('Invalid PM_SKILLS_PROFILE. Use migration, pm4-vue, or pm4-classic.');
-    exit(1);
-}
 if ($projectType === null && function_exists('stream_isatty') && stream_isatty(STDIN)) {
     $hr('project type');
     echo $cyan('  › ') . $bold('Project type') . "\n\n";
     echo '    ' . $paint('1;36', '1') . '  Migration  ' . $dim('(PM3 → PM4)') . "\n";
     echo '    ' . $paint('1;36', '2') . '  PM4 with Vue  ' . $dim('(installable plugin + Vue screens)') . "\n";
-    echo '    ' . $paint('1;36', '3') . '  PM4 classic  ' . $dim('(MCP + assets only, no project plugin)') . "\n\n";
+    echo '    ' . $dim('Platform-only (no plugin) is not created from this skeleton — use Add Project without a plugin.') . "\n\n";
 
     while ($projectType === null) {
-        $answer = strtolower($ask('Option [1/2/3]: '));
+        $answer = strtolower($ask('Option [1/2]: '));
         $projectType = match ($answer) {
             '1' => 'pm3-pm4-migration-project',
             '2' => 'pm4-vue-project',
-            '3' => 'pm4-classic-project',
             default => projectTypeForProfile($answer),
         };
-        if ($projectType === null) {
-            $warn('Please choose 1, 2, or 3.');
+        if ($answer === '3' || $projectType === 'pm4-classic-project') {
+            $warn('Platform-only does not use package-skeleton. Use Add Project without a plugin + the MCP prompt.');
+            $projectType = null;
+        } elseif ($projectType === null) {
+            $warn('Please choose 1 or 2.');
         }
     }
     echo "\n";
-}
-
-$isClassicWorkspace = $projectType === 'pm4-classic-project';
-
-// Node and npm are needed to build plugin assets (Vite, Storybook; core never runs npm).
-// Platform-only (classic) does not ship a plugin, so Node is optional there.
-$nodeToolsMissing = array_values(array_intersect(failedRequirements($requirements), ['node', 'npm']));
-if ($nodeToolsMissing !== [] && !$isClassicWorkspace) {
-    $warn('Missing or outdated: ' . implode(', ', $nodeToolsMissing) . ' (Node.js >= ' . REQUIRED_NODE_MAJOR . ' is required).');
-    $warn('Install Node.js, then run: php rename-project.php ' . basename(getcwd()));
-    echo "\n";
-    exit(1);
-}
-if ($nodeToolsMissing !== [] && $isClassicWorkspace) {
-    $warn('Node/npm missing; OK for PM4 classic (no plugin build).');
-    echo "\n";
-}
-if (!requirementsPassed($requirements)) {
-    $failed = failedRequirements($requirements);
-    if ($isClassicWorkspace) {
-        $failed = array_values(array_diff($failed, ['node', 'npm']));
-    }
-    if ($failed !== []) {
-        $warn('Some requirements are not met (' . implode(', ', $failed) . '). Continuing; run `composer doctor` for details.');
-        echo "\n";
-    }
 }
 
 $replacedCount = 0;
@@ -331,88 +328,6 @@ function writeLocalEnv(string $projectRoot, string $server, string $token): void
 }
 
 /**
- * Drop plugin-only paths for a platform-only (classic) workspace.
- * Keeps MCP configs, projects/, AGENTS bootstrap, and setup helpers.
- *
- * @param callable(string): void $ok
- * @param callable(string): void $info
- */
-function pruneClassicWorkspace(string $projectRoot, callable $ok, callable $info): void
-{
-    $root = rtrim($projectRoot, '/\\') . '/';
-    $paths = [
-        'src',
-        'routes',
-        'resources',
-        'public',
-        'stories',
-        '.storybook',
-        'tests/Unit',
-        'tests/Feature',
-        'ai-docs/hexagonal.md',
-        'ai-docs/screen-builder.md',
-        'ai-docs/custom-vue-components.md',
-        'ai-docs/models.md',
-        'ai-docs/structure.md',
-        'ai-docs/best-code-practices.md',
-        'ai-docs/report.md',
-        'ai-docs/_template',
-        'MCP.md',
-        'composer.json',
-        'package.json',
-        'package-lock.json',
-        'phpcs.xml',
-        'php-cs-fixer-post.php',
-        '.php-cs-fixer.dist.php',
-        '.babelrc',
-        '.eslintrc.js',
-        '.eslintignore',
-        'postcss.config.js',
-        'vite.config.form.js',
-        'vite.config.display.js',
-        'resources/vite2webpack.js',
-    ];
-
-    $removed = 0;
-    foreach ($paths as $relative) {
-        $path = $root . $relative;
-        if (!file_exists($path) && !is_link($path)) {
-            continue;
-        }
-        if (is_dir($path) && !is_link($path)) {
-            $iterator = new RecursiveIteratorIterator(
-                new RecursiveDirectoryIterator($path, FilesystemIterator::SKIP_DOTS),
-                RecursiveIteratorIterator::CHILD_FIRST
-            );
-            foreach ($iterator as $item) {
-                $item->isDir() ? rmdir($item->getPathname()) : unlink($item->getPathname());
-            }
-            rmdir($path);
-        } else {
-            unlink($path);
-        }
-        $removed++;
-    }
-
-    $readme = <<<'MD'
-# ProcessMaker platform workspace (classic)
-
-This folder is a **platform-only** workspace: MCP configs and versioned process assets under `projects/`.
-It is **not** an installable ProcessMaker plugin (no `composer.json` / Vue package / Admin › Plugins install).
-
-1. Authorize the ProcessMaker MCP servers (see `.cursor/mcp.json` / `.mcp.json`).
-2. Call `get-project-context` with `project_type` `pm4-classic-project` (also in `.agents/pm-project.json`).
-3. Install recommended skills through MCP Studio (`get-skill-install-plan`).
-4. Keep BPMN / screen YAML / scripts under `projects/{slug}/` and publish with the `upsert-*` tools or CLIs.
-
-Screens must use standard Screen Builder controls (no Vue Component Editor / package SFCs).
-MD;
-    file_put_contents($root . 'README.md', $readme);
-    $info('Pruned plugin-only files for PM4 classic (' . $removed . ' path(s))');
-    $ok('Wrote platform-only README.md');
-}
-
-/**
  * Records the project type and where the skills come from, so the agent can call MCP Studio's
  * `get-project-context` and `get-skill-install-plan` without asking.
  */
@@ -422,10 +337,9 @@ function writeProjectProfile(string $projectRoot, string $projectType, string $s
     if (!is_dir($directory) && !mkdir($directory, 0755, true) && !is_dir($directory)) {
         return false;
     }
-    // `profile` must be a skills-catalog id from MCP Studio (pm4 | pm4-classic | migration).
+    // `profile` must be a skills-catalog id from MCP Studio (pm4 | migration). Classic is rejected above.
     $profile = match ($projectType) {
         'pm3-pm4-migration-project' => 'migration',
-        'pm4-classic-project' => 'pm4-classic',
         default => 'pm4',
     };
     $data = [
@@ -561,11 +475,6 @@ if ($pluginBranch === '') {
     $pluginBranch = 'main';
 }
 
-if ($isClassicWorkspace && $pluginRepo !== '') {
-    $warn('PM_PLUGIN_REPO is ignored for PM4 classic (platform-only; no project plugin).');
-    $pluginRepo = '';
-}
-
 if ($pluginRepo !== '') {
     $repoName = extractRepoName($pluginRepo);
     if ($repoName === null) {
@@ -614,12 +523,6 @@ $info('Replacing ' . $bold('packageSkeleton') . ' → ' . $bold($camel));
 searchDirectoryFiles(getcwd() . '/', 'packageSkeleton', $camel, $replacedCount, $dim);
 $ok("Updated {$replacedCount} file(s)");
 echo "\n";
-
-if ($isClassicWorkspace) {
-    $hr('classic');
-    pruneClassicWorkspace($projectRoot, $ok, $info);
-    echo "\n";
-}
 
 // ProcessMaker target + MCP (shared by all project types). The agent installs skills through MCP Studio.
 $processmakerPlaceholder = '__PROCESSMAKER_' . 'SERVER__';
@@ -693,17 +596,13 @@ echo '  ' . $green('✦') . ' ' . $paint('1;97', 'Done') . $dim(" — {$projectN
 
 $info($bold('Next steps'));
 $step = 1;
-if ($projectType === 'pm4-classic-project') {
-    echo '    ' . $step++ . '. Keep screens and scripts in git; no project plugin is installed for this profile.' . "\n";
+echo '    ' . $step++ . '. npm install && npm run prod' . $dim('   (builds public/, which core does not build)') . "\n";
+if ($pluginRepo !== '') {
+    echo '    ' . $step++ . '. Commit everything including ' . $bold('public/') . ' and push: git push -u origin ' . $pluginBranch . "\n";
+    echo '    ' . $step++ . '. Admin › Plugins › Plugin: enter ' . $bold($pluginRepo) . ' (branch ' . $pluginBranch . ') and click Save to install' . "\n";
 } else {
-    echo '    ' . $step++ . '. npm install && npm run prod' . $dim('   (builds public/, which core does not build)') . "\n";
-    if ($pluginRepo !== '') {
-        echo '    ' . $step++ . '. Commit everything including ' . $bold('public/') . ' and push: git push -u origin ' . $pluginBranch . "\n";
-        echo '    ' . $step++ . '. Admin › Plugins › Plugin: enter ' . $bold($pluginRepo) . ' (branch ' . $pluginBranch . ') and click Save to install' . "\n";
-    } else {
-        echo '    ' . $step++ . '. Create an empty git repository named ' . $bold($projectName) . ', commit everything including ' . $bold('public/') . ' and push it' . "\n";
-        echo '    ' . $step++ . '. Admin › Plugins › Plugin: enter the repository URL and click Save to install' . "\n";
-    }
+    echo '    ' . $step++ . '. Create an empty git repository named ' . $bold($projectName) . ', commit everything including ' . $bold('public/') . ' and push it' . "\n";
+    echo '    ' . $step++ . '. Admin › Plugins › Plugin: enter the repository URL and click Save to install' . "\n";
 }
 if ($processmakerServer !== '') {
     echo '    ' . $step++ . '. MCP (OAuth): authorize the ' . count(processmakerMcpServers()) . ' ProcessMaker servers in Claude Code, Cursor (.cursor/mcp.json), VS Code (.vscode/mcp.json) or OpenCode (opencode.json)' . "\n";
