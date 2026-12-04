@@ -422,10 +422,11 @@ function writeProjectProfile(string $projectRoot, string $projectType, string $s
     if (!is_dir($directory) && !mkdir($directory, 0755, true) && !is_dir($directory)) {
         return false;
     }
+    // `profile` must be a skills-catalog id from MCP Studio (pm4 | pm4-classic | migration).
     $profile = match ($projectType) {
         'pm3-pm4-migration-project' => 'migration',
         'pm4-classic-project' => 'pm4-classic',
-        default => 'pm4-vue',
+        default => 'pm4',
     };
     $data = [
         'project_type' => $projectType,

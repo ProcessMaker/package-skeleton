@@ -113,6 +113,12 @@ foreach ($profiles as $profile => $type) {
     verify(!str_contains($agents, '# What to do'), "Migration intro must not replace bootstrap for {$profile}");
     $projectProfile = json_decode(file_get_contents($path . '/.agents/pm-project.json'), true, 512, JSON_THROW_ON_ERROR);
     verify(($projectProfile['project_type'] ?? null) === $type, "Wrong pm-project.json type for {$profile}");
+    $catalogProfile = match ($type) {
+        'pm4-classic-project' => 'pm4-classic',
+        'pm3-pm4-migration-project' => 'migration',
+        default => 'pm4',
+    };
+    verify(($projectProfile['profile'] ?? null) === $catalogProfile, "Wrong catalog profile for {$profile}");
     foreach (['.mcp.json' => 'mcpServers', '.cursor/mcp.json' => 'mcpServers', '.vscode/mcp.json' => 'servers', 'opencode.json' => 'mcp'] as $file => $key) {
         $config = json_decode(file_get_contents($path . '/' . $file), true, 512, JSON_THROW_ON_ERROR);
         verify(($config[$key]['mcp-studio']['url'] ?? null) === 'https://pm.example.test/mcp/mcp-studio', "Wrong MCP URL in {$file}");
