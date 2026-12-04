@@ -101,6 +101,20 @@ foreach (requirementAdvisories($requirements) as $advisory) {
     echo "\n";
 }
 
+// Reject unsupported profiles before the Node hard-fail so classic gets a clear message even without Node.
+$rawProfileEarly = strtolower(trim((string) getenv('PM_SKILLS_PROFILE')));
+$projectType = $rawProfileEarly === '' ? null : projectTypeForProfile($rawProfileEarly);
+if ($rawProfileEarly !== '' && $projectType === null) {
+    $warn('Invalid PM_SKILLS_PROFILE. Use migration or pm4-vue.');
+    exit(1);
+}
+if ($projectType === 'pm4-classic-project') {
+    $warn('PM4 classic / platform-only does not use package-skeleton.');
+    $warn('Create a Designer Project without a plugin and use the MCP platform-only prompt (no create-project).');
+    echo "\n";
+    exit(1);
+}
+
 // Node and npm are needed to build the plugin assets (Vite, Storybook; core never runs npm), so stop before
 // renaming anything instead of ending up with a project that cannot be built.
 $nodeToolsMissing = array_values(array_intersect(failedRequirements($requirements), ['node', 'npm']));
@@ -120,6 +134,30 @@ $hr('project');
 $info('Working directory: ' . $dim(getcwd()));
 $info('Package name:      ' . $bold($projectName));
 echo "\n";
+
+if ($projectType === null && function_exists('stream_isatty') && stream_isatty(STDIN)) {
+    $hr('project type');
+    echo $cyan('  › ') . $bold('Project type') . "\n\n";
+    echo '    ' . $paint('1;36', '1') . '  Migration  ' . $dim('(PM3 → PM4)') . "\n";
+    echo '    ' . $paint('1;36', '2') . '  PM4 with Vue  ' . $dim('(installable plugin + Vue screens)') . "\n";
+    echo '    ' . $dim('Platform-only (no plugin) is not created from this skeleton — use Add Project without a plugin.') . "\n\n";
+
+    while ($projectType === null) {
+        $answer = strtolower($ask('Option [1/2]: '));
+        $projectType = match ($answer) {
+            '1' => 'pm3-pm4-migration-project',
+            '2' => 'pm4-vue-project',
+            default => projectTypeForProfile($answer),
+        };
+        if ($answer === '3' || $projectType === 'pm4-classic-project') {
+            $warn('Platform-only does not use package-skeleton. Use Add Project without a plugin + the MCP prompt.');
+            $projectType = null;
+        } elseif ($projectType === null) {
+            $warn('Please choose 1 or 2.');
+        }
+    }
+    echo "\n";
+}
 
 $replacedCount = 0;
 
@@ -299,10 +337,10 @@ function writeProjectProfile(string $projectRoot, string $projectType, string $s
     if (!is_dir($directory) && !mkdir($directory, 0755, true) && !is_dir($directory)) {
         return false;
     }
+    // `profile` must be a skills-catalog id from MCP Studio (pm4 | migration). Classic is rejected above.
     $profile = match ($projectType) {
         'pm3-pm4-migration-project' => 'migration',
-        'pm4-classic-project' => 'pm4-classic',
-        default => 'pm4-vue',
+        default => 'pm4',
     };
     $data = [
         'project_type' => $projectType,
@@ -456,33 +494,6 @@ if ($pluginRepo !== '') {
 }
 
 $projectRoot = getcwd() . '/';
-$rawProfile = strtolower(trim((string) getenv('PM_SKILLS_PROFILE')));
-$projectType = $rawProfile === '' ? null : projectTypeForProfile($rawProfile);
-if ($rawProfile !== '' && $projectType === null) {
-    $warn('Invalid PM_SKILLS_PROFILE. Use migration, pm4-vue, or pm4-classic.');
-    exit(1);
-}
-if ($projectType === null && function_exists('stream_isatty') && stream_isatty(STDIN)) {
-    $hr('project type');
-    echo $cyan('  › ') . $bold('Project type') . "\n\n";
-    echo '    ' . $paint('1;36', '1') . '  Migration  ' . $dim('(PM3 → PM4)') . "\n";
-    echo '    ' . $paint('1;36', '2') . '  PM4 with Vue' . "\n";
-    echo '    ' . $paint('1;36', '3') . '  PM4 classic  ' . $dim('(standard controls, no project plugin)') . "\n\n";
-
-    while ($projectType === null) {
-        $answer = strtolower($ask('Option [1/2/3]: '));
-        $projectType = match ($answer) {
-            '1' => 'pm3-pm4-migration-project',
-            '2' => 'pm4-vue-project',
-            '3' => 'pm4-classic-project',
-            default => projectTypeForProfile($answer),
-        };
-        if ($projectType === null) {
-            $warn('Please choose 1, 2, or 3.');
-        }
-    }
-    echo "\n";
-}
 
 if ($projectType !== null) {
     if (!writeProjectAgents($projectRoot, $projectType)) {
@@ -585,17 +596,13 @@ echo '  ' . $green('✦') . ' ' . $paint('1;97', 'Done') . $dim(" — {$projectN
 
 $info($bold('Next steps'));
 $step = 1;
-if ($projectType === 'pm4-classic-project') {
-    echo '    ' . $step++ . '. Keep screens and scripts in git; no project plugin is installed for this profile.' . "\n";
+echo '    ' . $step++ . '. npm install && npm run prod' . $dim('   (builds public/, which core does not build)') . "\n";
+if ($pluginRepo !== '') {
+    echo '    ' . $step++ . '. Commit everything including ' . $bold('public/') . ' and push: git push -u origin ' . $pluginBranch . "\n";
+    echo '    ' . $step++ . '. Admin › Plugins › Plugin: enter ' . $bold($pluginRepo) . ' (branch ' . $pluginBranch . ') and click Save to install' . "\n";
 } else {
-    echo '    ' . $step++ . '. npm install && npm run prod' . $dim('   (builds public/, which core does not build)') . "\n";
-    if ($pluginRepo !== '') {
-        echo '    ' . $step++ . '. Commit everything including ' . $bold('public/') . ' and push: git push -u origin ' . $pluginBranch . "\n";
-        echo '    ' . $step++ . '. Admin › Plugins › Plugin: enter ' . $bold($pluginRepo) . ' (branch ' . $pluginBranch . ') and click Save to install' . "\n";
-    } else {
-        echo '    ' . $step++ . '. Create an empty git repository named ' . $bold($projectName) . ', commit everything including ' . $bold('public/') . ' and push it' . "\n";
-        echo '    ' . $step++ . '. Admin › Plugins › Plugin: enter the repository URL and click Save to install' . "\n";
-    }
+    echo '    ' . $step++ . '. Create an empty git repository named ' . $bold($projectName) . ', commit everything including ' . $bold('public/') . ' and push it' . "\n";
+    echo '    ' . $step++ . '. Admin › Plugins › Plugin: enter the repository URL and click Save to install' . "\n";
 }
 if ($processmakerServer !== '') {
     echo '    ' . $step++ . '. MCP (OAuth): authorize the ' . count(processmakerMcpServers()) . ' ProcessMaker servers in Claude Code, Cursor (.cursor/mcp.json), VS Code (.vscode/mcp.json) or OpenCode (opencode.json)' . "\n";

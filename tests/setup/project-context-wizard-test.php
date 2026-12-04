@@ -55,6 +55,11 @@ function fixture(string $source, string $root, string $name): string
     copy($source . '/rename-project.php', $path . '/rename-project.php');
     copy($source . '/setup/requirements.php', $path . '/setup/requirements.php');
     copy($source . '/AGENTS.md', $path . '/AGENTS.md');
+    mkdir($path . '/src', 0700, true);
+    file_put_contents($path . '/src/PackageServiceProvider.php', "<?php\n");
+    file_put_contents($path . '/composer.json', "{\"name\":\"processmaker/package-skeleton\"}\n");
+    file_put_contents($path . '/package.json', "{\"name\":\"package-skeleton\"}\n");
+    mkdir($path . '/projects', 0700, true);
     return $path;
 }
 
@@ -89,11 +94,9 @@ function runWizard(string $fixture, string $bin, ?string $profile): array
 
 $profiles = [
     'pm4-vue' => 'pm4-vue-project',
-    'pm4-classic' => 'pm4-classic-project',
     'migration' => 'pm3-pm4-migration-project',
     'pm4' => 'pm4-vue-project',
     'pm4-vue-project' => 'pm4-vue-project',
-    'pm4-classic-project' => 'pm4-classic-project',
     'pm3-pm4-migration-project' => 'pm3-pm4-migration-project',
 ];
 
@@ -107,20 +110,34 @@ foreach ($profiles as $profile => $type) {
     verify(!str_contains($agents, '# What to do'), "Migration intro must not replace bootstrap for {$profile}");
     $projectProfile = json_decode(file_get_contents($path . '/.agents/pm-project.json'), true, 512, JSON_THROW_ON_ERROR);
     verify(($projectProfile['project_type'] ?? null) === $type, "Wrong pm-project.json type for {$profile}");
+    $catalogProfile = match ($type) {
+        'pm3-pm4-migration-project' => 'migration',
+        default => 'pm4',
+    };
+    verify(($projectProfile['profile'] ?? null) === $catalogProfile, "Wrong catalog profile for {$profile}");
     foreach (['.mcp.json' => 'mcpServers', '.cursor/mcp.json' => 'mcpServers', '.vscode/mcp.json' => 'servers', 'opencode.json' => 'mcp'] as $file => $key) {
         $config = json_decode(file_get_contents($path . '/' . $file), true, 512, JSON_THROW_ON_ERROR);
         verify(($config[$key]['mcp-studio']['url'] ?? null) === 'https://pm.example.test/mcp/mcp-studio', "Wrong MCP URL in {$file}");
         verify(count($config[$key]) === 5, "Expected five servers in {$file}");
     }
     verify(!file_exists($path . '/npx.log'), "Wizard must not install skills via npx for {$profile}");
-    if ($type === 'pm4-classic-project') {
-        verify(!str_contains($output, 'Admin › Plugins'), 'Classic must not request project plugin installation.');
-    }
     if ($type === 'pm3-pm4-migration-project') {
         verify(is_dir($path . '/migration/inputs') && is_dir($path . '/migration/outputs'), 'Migration directories missing.');
     }
     [$rerun] = runWizard($path, $bin, $profile);
     verify($rerun === 0 && file_get_contents($path . '/AGENTS.md') === $agents, "Rerun changed {$profile} bootstrap");
+}
+
+foreach (['pm4-classic', 'pm4-classic-project'] as $classicProfile) {
+    $path = fixture($source, $root, 'reject-' . $classicProfile);
+    [$exit, $output] = runWizard($path, $bin, $classicProfile);
+    verify($exit !== 0, "Classic profile {$classicProfile} must be rejected.");
+    verify(
+        str_contains($output, 'does not use package-skeleton') || str_contains($output, 'platform-only'),
+        "Classic rejection message missing for {$classicProfile}: {$output}"
+    );
+    verify(is_dir($path . '/src'), "Classic rejection must not mutate the workspace ({$classicProfile}).");
+    verify(is_file($path . '/composer.json'), "Classic rejection must not prune composer.json ({$classicProfile}).");
 }
 
 $unknown = fixture($source, $root, 'no-profile');
@@ -135,7 +152,7 @@ verify($exit !== 0 && !file_exists($invalid . '/npx.log'), 'Invalid profile must
 
 $custom = fixture($source, $root, 'custom-agents');
 file_put_contents($custom . '/AGENTS.md', "# Custom instructions\n");
-[$exit] = runWizard($custom, $bin, 'pm4-classic');
+[$exit] = runWizard($custom, $bin, 'pm4-vue');
 verify($exit !== 0 && file_get_contents($custom . '/AGENTS.md') === "# Custom instructions\n", 'Customized AGENTS.md must be preserved.');
 
 echo "Project context wizard integration checks passed.\n";
