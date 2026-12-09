@@ -18,6 +18,7 @@ CLI="${PM4_BPMN_BEAUTIFY_CLI:-}"
 
 if [[ -z "$CLI" ]]; then
   for candidate in \
+    "$ROOT/.agents/skills/pm4-bpmn-beautify/scripts/cli.mjs" \
     "$ROOT/../skills/skills/pm4-bpmn-beautify/scripts/cli.mjs" \
     "$ROOT/../../components/skills/skills/pm4-bpmn-beautify/scripts/cli.mjs"; do
     if [[ -f "$candidate" ]]; then
@@ -32,7 +33,11 @@ if [[ -z "$CLI" || ! -f "$CLI" ]]; then
   exit 1
 fi
 
-TMP="$(mktemp "${TMPDIR:-/tmp}/beautify-XXXXXX.bpmn")"
+# The CLI refuses to overwrite an existing output path, so mktemp must not
+# create the file: use a temp directory and a path that does not exist yet.
+TMPDIR_OUT="$(mktemp -d "${TMPDIR:-/tmp}/beautify-XXXXXX")"
+trap 'rm -rf "$TMPDIR_OUT"' EXIT
+TMP="$TMPDIR_OUT/out.bpmn"
 EXTRA=()
 if [[ -n "${PM4_BPMN_ROUTING_GRID_LIMIT:-}" ]]; then
   EXTRA+=(--routing-grid-limit "$PM4_BPMN_ROUTING_GRID_LIMIT")
