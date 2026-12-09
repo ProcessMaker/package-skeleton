@@ -470,6 +470,10 @@ function setupGitRepository(string $projectRoot, string $repoUrl, string $branch
 }
 
 $pluginRepo = trim((string) getenv('PM_PLUGIN_REPO'));
+if ($pluginRepo !== '' && gitUrlWithoutCredentials($pluginRepo) !== $pluginRepo) {
+    $warn('PM_PLUGIN_REPO contained credentials: they were dropped and are never stored. Sign in to git instead (gh, glab or Git Credential Manager).');
+    $pluginRepo = gitUrlWithoutCredentials($pluginRepo);
+}
 $pluginBranch = trim((string) getenv('PM_PLUGIN_BRANCH'));
 if ($pluginBranch === '') {
     $pluginBranch = 'main';
@@ -490,6 +494,12 @@ if ($pluginRepo !== '') {
     }
     if (!str_starts_with($pluginRepo, 'https://')) {
         $warn('PM_PLUGIN_REPO is not an https:// URL; ProcessMaker (Admin › Plugins) only installs plugins from https:// URLs.');
+    }
+    // Pushing the plugin needs git credentials on this machine. Never blocks: the agent walks the developer
+    // through signing in (pm4-plugin-setup, references/git-auth.md) when it is needed.
+    $cliAdvisory = gitHostCliAdvisory($pluginRepo);
+    if ($cliAdvisory !== null) {
+        $warn($cliAdvisory);
     }
 }
 

@@ -9,8 +9,11 @@ This package provides the necessary base code to start the developing a package 
 | Composer | 2.x | `create-project`, `composer cs` |
 | Node.js + npm | >= 22 (24 recommended, see `.nvmrc`) | Vite, Storybook (`npm run prod`) |
 | Git | any recent | pushing the plugin; ProcessMaker installs plugins from a git URL |
+| Git host CLI | `gh` (GitHub), `glab` (GitLab), Git Credential Manager (Bitbucket, Azure DevOps) | signing in to the plugin repository from your own terminal and browser, so no token is ever pasted anywhere. Not needed for a host you sign in to another way (SSH) |
 
 Node.js 20 is end-of-life and no longer receives security fixes, so it is rejected. Keep Node.js on the latest patch of its line: security fixes ship as patch releases. The check below prints a warning (it never fails) when a newer patch of your Node.js line exists; set `PM_SKIP_NODE_PATCH_CHECK=1` to skip that lookup (it is also skipped silently when nodejs.org is unreachable).
+
+Pushing the plugin needs git credentials on your machine. With the host's CLI you sign in once through the browser (`gh auth login --web && gh auth setup-git`, `glab auth login --web --setup-git-credential-helper`, or Git Credential Manager, which opens a browser on the first push) and the token stays in your system keychain. The setup wizard prints a warning, never an error, when `PM_PLUGIN_REPO` points to a host whose CLI is missing. It also drops any `user:token@` pasted into that URL, so a credential is never printed or stored in `.git/config`.
 
 Check them with `composer doctor` (or `composer run-script doctor` / `php setup/requirements.php`; the last also supports `--json`). It exits with a non-zero code when something is missing.
 
@@ -58,7 +61,7 @@ npm run prod        # builds public/
 git add -A && git commit -m "Initial plugin" && git push -u origin main
 ```
 
-Then open **Admin › Plugins**, click **Plugin**, enter the repository URL (and username/token for a private repository), and click **Save** (ProcessMaker then installs the plugin). To update later, push your changes and use the plugin's update action in the same page.
+Then open **Admin › Plugins**, click **Plugin**, enter the repository URL and click **Save**. For a private repository also enter a **read-only** username and token in that dialog: ProcessMaker clones from its server, which does not have your git login, so this is a different credential from the one you used to push (ProcessMaker then installs the plugin). To update later, push your changes and use the plugin's update action in the same page.
 
 The repository must contain the plugin (a `composer.json` at its root): installing an empty repository fails.
 
