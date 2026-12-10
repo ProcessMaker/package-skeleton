@@ -64,18 +64,21 @@ function fixture(string $source, string $root, string $name): string
 }
 
 /** @return array{int, string} */
-function runWizard(string $fixture, string $bin, ?string $profile): array
+function runWizard(string $fixture, string $bin, ?string $profile, ?string $repo = null, ?string $cliBin = null): array
 {
     $env = getenv();
     foreach (['PM_SKILLS_PROFILE', 'PM_PLUGIN_REPO', 'PM_PLUGIN_BRANCH', 'PM_SYNC_TOKEN', 'NAYRA_SERVER'] as $key) {
         unset($env[$key]);
     }
-    $env['PATH'] = $bin . PATH_SEPARATOR . ($env['PATH'] ?? '/usr/bin:/bin');
+    $env['PATH'] = ($cliBin !== null ? $cliBin . PATH_SEPARATOR : '') . $bin . PATH_SEPARATOR . ($env['PATH'] ?? '/usr/bin:/bin');
     $env['PM_SKIP_NODE_PATCH_CHECK'] = '1';
     $env['PM_BASE_URL'] = 'https://pm.example.test';
     $env['MCP_STUDIO_TEST_NPX_LOG'] = $fixture . '/npx.log';
     if ($profile !== null) {
         $env['PM_SKILLS_PROFILE'] = $profile;
+    }
+    if ($repo !== null) {
+        $env['PM_PLUGIN_REPO'] = $repo;
     }
     $process = proc_open(
         [PHP_BINARY, 'rename-project.php', 'sample-package'],
@@ -154,5 +157,64 @@ $custom = fixture($source, $root, 'custom-agents');
 file_put_contents($custom . '/AGENTS.md', "# Custom instructions\n");
 [$exit] = runWizard($custom, $bin, 'pm4-vue');
 verify($exit !== 0 && file_get_contents($custom . '/AGENTS.md') === "# Custom instructions\n", 'Customized AGENTS.md must be preserved.');
+
+// Git host CLI: a non-blocking warning, decided by the repository's host. Deterministic: the stubs shadow any real CLI.
+/** @return string directory holding stub gh / glab / git-credential-manager / git that are all usable ('present') or all unusable ('missing') */
+function cliStubs(string $root, string $mode): string
+{
+    $dir = $root . '/cli-' . $mode;
+    if (is_dir($dir)) {
+        return $dir;
+    }
+    mkdir($dir, 0700);
+    $usable = $mode === 'present';
+    $body = [
+        'gh' => $usable ? "#!/bin/sh\nexit 0\n" : "#!/bin/sh\nexit 1\n",
+        'glab' => $usable ? "#!/bin/sh\necho '  --web --setup-git-credential-helper'\n" : "#!/bin/sh\necho '  --web'\n",
+        'git-credential-manager' => $usable ? "#!/bin/sh\necho 2.6.1\n" : "#!/bin/sh\nexit 1\n",
+        // Real git answers `git credential-manager` with "not a git command" (exit 1) when it is not installed.
+        'git' => "#!/bin/sh\n[ \"\$1\" = credential-manager ] && exit " . ($usable ? '0' : '1') . "\nprintf 'git version 2.0.0\\n'\n",
+    ];
+    foreach ($body as $name => $script) {
+        file_put_contents($dir . '/' . $name, $script);
+        chmod($dir . '/' . $name, 0700);
+    }
+
+    return $dir;
+}
+
+$hostCases = [
+    // [label, repo, mode, expected fragment in the output or null for no warning]
+    ['github, no gh', 'https://github.com/acme/sample-package.git', 'missing', 'GitHub CLI (gh) is missing'],
+    ['github, gh usable', 'https://github.com/acme/sample-package.git', 'present', null],
+    ['gitlab self-managed, no glab', 'https://gitlab.acme.com/g/sample-package.git', 'missing', 'GitLab CLI (glab) is missing'],
+    ['gitlab, glab too old', 'https://gitlab.com/g/sample-package.git', 'missing', 'gitlab.com needs you signed in'],
+    ['gitlab, glab usable', 'https://gitlab.com/g/sample-package.git', 'present', null],
+    ['bitbucket, no credential manager', 'https://bitbucket.org/acme/sample-package.git', 'missing', 'Git Credential Manager is missing'],
+    ['azure, credential manager usable', 'https://dev.azure.com/o/p/_git/sample-package', 'present', null],
+    ['unrecognised host gets no advice', 'https://git.acme.com/acme/sample-package.git', 'missing', null],
+];
+foreach ($hostCases as [$label, $repo, $mode, $expected]) {
+    $path = fixture($source, $root, 'host-' . md5($label));
+    [$exit, $output] = runWizard($path, $bin, 'pm4-vue', $repo, cliStubs($root, $mode));
+    verify($exit === 0, "A missing git host CLI must never fail the wizard ({$label}): {$output}");
+    if ($expected === null) {
+        verify(!str_contains($output, 'missing or too old'), "No git host advice expected ({$label}): {$output}");
+    } else {
+        verify(str_contains($output, $expected), "Git host advice missing ({$label}): {$output}");
+        verify(str_contains($output, 'never paste it'), "Advice must say the token is never pasted ({$label}).");
+    }
+}
+
+$noRepo = fixture($source, $root, 'host-no-repo');
+[$exit, $output] = runWizard($noRepo, $bin, 'pm4-vue', null, cliStubs($root, 'missing'));
+verify($exit === 0 && !str_contains($output, 'missing or too old'), "Without a repository there is no git host advice: {$output}");
+
+$secret = fixture($source, $root, 'host-credentials');
+[$exit, $output] = runWizard($secret, $bin, 'pm4-vue', 'https://someone:ghp_secret123@github.com/acme/sample-package.git', cliStubs($root, 'present'));
+verify($exit === 0, "A URL with credentials must still work: {$output}");
+verify(!str_contains($output, 'ghp_secret123') && !str_contains($output, 'someone'), "A pasted credential must never be printed: {$output}");
+verify(str_contains($output, 'credentials: they were dropped'), 'The wizard must say it dropped the credentials.');
+verify(str_contains($output, 'git remote origin → https://github.com/acme/sample-package.git'), "The remote must be the clean URL: {$output}");
 
 echo "Project context wizard integration checks passed.\n";

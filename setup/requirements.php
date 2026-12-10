@@ -223,6 +223,121 @@ function requirementAdvisories(array $rows): array
     return [];
 }
 
+/**
+ * Host name of a plugin repository URL, lower case. The account in an ssh URL and any
+ * `user:token@` pasted into an https URL are dropped: only the host is ever used or printed.
+ */
+function gitHostOf(string $repoUrl): string
+{
+    $url = trim($repoUrl);
+    if (preg_match('#^(?:https?|ssh|git)://([^/]*)#i', $url, $matches)) {
+        $parts = explode('@', $matches[1]);
+        $authority = $parts[array_key_last($parts)];
+
+        return strtolower(explode(':', $authority)[0]);
+    }
+    if (preg_match('#^[^@/\s:]+@([^:/\s]+):(?!//)#', $url, $matches)) {
+        return strtolower($matches[1]);
+    }
+
+    return '';
+}
+
+/**
+ * The URL without a `user:token@` in front of the host, so a credential pasted into an https URL is
+ * never printed or written to `.git/config`. An ssh account (`git@host:`) is not a secret and is kept.
+ */
+function gitUrlWithoutCredentials(string $repoUrl): string
+{
+    $url = trim($repoUrl);
+    if (preg_match('#^(https?)://([^/]*)(.*)$#is', $url, $matches)) {
+        $parts = explode('@', $matches[2]);
+
+        return $matches[1] . '://' . $parts[array_key_last($parts)] . $matches[3];
+    }
+
+    return $url;
+}
+
+/**
+ * github | gitlab | bitbucket | azure | unknown. A self-managed host is recognised by its first
+ * label (github.acme.com, gitlab.acme.com); anything else is unknown and gets no advice.
+ */
+function gitHostPlatform(string $repoUrl): string
+{
+    $host = gitHostOf($repoUrl);
+    if ($host === '') {
+        return 'unknown';
+    }
+    if ($host === 'dev.azure.com' || str_ends_with($host, '.visualstudio.com')) {
+        return 'azure';
+    }
+    if ($host === 'bitbucket.org') {
+        return 'bitbucket';
+    }
+    $first = explode('.', $host)[0];
+
+    return in_array($first, ['github', 'gitlab'], true) ? $first : 'unknown';
+}
+
+/**
+ * Is the git host's CLI usable? Capability probes, not version numbers: gh must know
+ * `auth setup-git`, glab must offer `--setup-git-credential-helper`, and Git Credential
+ * Manager must answer `--version`.
+ */
+function gitHostCliUsable(string $cli): bool
+{
+    return match ($cli) {
+        'gh' => requirementsRun('gh auth setup-git --help') !== null,
+        'glab' => str_contains((string) requirementsRun('glab auth login --help'), '--setup-git-credential-helper'),
+        'gcm' => requirementsRun('git-credential-manager --version') !== null
+            || requirementsRun('git credential-manager --version') !== null,
+        default => true,
+    };
+}
+
+/**
+ * A non-blocking note when the CLI that signs the developer in to the plugin repository's git host
+ * is missing. Pushing the plugin needs git credentials on this machine; the CLI is how they are
+ * obtained through the browser, so no token is ever pasted anywhere. Null when nothing is needed.
+ *
+ * @param null|callable(string): bool $usable receives gh | glab | gcm; defaults to the real probe
+ */
+function gitHostCliAdvisory(string $repoUrl, ?callable $usable = null): ?string
+{
+    $usable ??= 'gitHostCliUsable';
+    $host = gitHostOf($repoUrl);
+    $advice = match (gitHostPlatform($repoUrl)) {
+        'github' => [
+            'gh',
+            'the GitHub CLI (gh)',
+            'brew install gh | winget install --id GitHub.cli --source winget | https://github.com/cli/cli#installation',
+            'gh auth login --web && gh auth setup-git',
+        ],
+        'gitlab' => [
+            'glab',
+            'the GitLab CLI (glab)',
+            'brew install glab | winget install --id glab.glab -e | https://gitlab.com/gitlab-org/cli#installation',
+            'glab auth login --web --setup-git-credential-helper',
+        ],
+        'bitbucket', 'azure' => [
+            'gcm',
+            'Git Credential Manager',
+            'brew install --cask git-credential-manager | bundled with Git for Windows | https://github.com/git-ecosystem/git-credential-manager/blob/main/docs/install.md',
+            'the first git push opens a browser window to sign in',
+        ],
+        default => null,
+    };
+    if ($advice === null || $host === '' || $usable($advice[0])) {
+        return null;
+    }
+    [, $name, $install, $signIn] = $advice;
+
+    return "{$name} is missing or too old, and {$host} needs you signed in to push the plugin. "
+        . "Install it ({$install}), then sign in from your own terminal with: {$signIn}. "
+        . 'Your token stays in your system keychain: never paste it in a chat, a prompt or a file.';
+}
+
 if (PHP_SAPI === 'cli' && realpath($_SERVER['SCRIPT_FILENAME'] ?? '') === __FILE__) {
     $rows = checkRequirements();
 
