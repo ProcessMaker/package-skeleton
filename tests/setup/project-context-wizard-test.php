@@ -217,4 +217,67 @@ verify(!str_contains($output, 'ghp_secret123') && !str_contains($output, 'someon
 verify(str_contains($output, 'credentials: they were dropped'), 'The wizard must say it dropped the credentials.');
 verify(str_contains($output, 'git remote origin → https://github.com/acme/sample-package.git'), "The remote must be the clean URL: {$output}");
 
+$renameFixture = fixture($source, $root, 'rename-identifiers');
+mkdir($renameFixture . '/routes', 0700, true);
+copy($source . '/routes/web.php', $renameFixture . '/routes/web.php');
+copy($source . '/routes/api.php', $renameFixture . '/routes/api.php');
+mkdir($renameFixture . '/src/Http/Controllers', 0700, true);
+copy(
+    $source . '/src/Http/Controllers/PackageSkeletonController.php',
+    $renameFixture . '/src/Http/Controllers/PackageSkeletonController.php',
+);
+mkdir($renameFixture . '/src/Models', 0700, true);
+copy($source . '/src/Models/Sample.php', $renameFixture . '/src/Models/Sample.php');
+mkdir($renameFixture . '/src/Http/Middleware', 0700, true);
+copy($source . '/src/Http/Middleware/AddToMenus.php', $renameFixture . '/src/Http/Middleware/AddToMenus.php');
+
+[$renameExit, $renameOutput] = runWizard($renameFixture, $bin, 'pm4-vue');
+verify($renameExit === 0, "Rename wizard failed: {$renameOutput}");
+
+$renamedWebRoutes = file_get_contents($renameFixture . '/routes/web.php');
+verify(
+    !str_contains($renamedWebRoutes, 'package.skeleton'),
+    'Route names must not keep the skeleton prefix after rename.',
+);
+verify(
+    str_contains($renamedWebRoutes, 'package.sample-package.index'),
+    'Route names must use the package slug after rename.',
+);
+$renamedApiRoutes = file_get_contents($renameFixture . '/routes/api.php');
+verify(
+    !str_contains($renamedApiRoutes, 'package.skeleton'),
+    'API route names must not keep the skeleton prefix after rename.',
+);
+verify(
+    str_contains($renamedApiRoutes, 'package.sample-package.fetch'),
+    'API route names must use the package slug after rename.',
+);
+$renamedMenus = file_get_contents($renameFixture . '/src/Http/Middleware/AddToMenus.php');
+verify(
+    !str_contains($renamedMenus, 'package.skeleton'),
+    'Menu route names must not keep the skeleton prefix after rename.',
+);
+verify(
+    str_contains($renamedMenus, 'package.sample-package.tab.index')
+    && str_contains($renamedMenus, 'package.sample-package.index'),
+    'Menu entries must point at the renamed web route names.',
+);
+verify(
+    str_contains($renamedMenus, "__('Sample Package')"),
+    'Menu labels must use the package title after rename.',
+);
+verify(
+    !is_file($renameFixture . '/src/Http/Controllers/PackageSkeletonController.php'),
+    'The sample controller file must be renamed after rename.',
+);
+verify(
+    is_file($renameFixture . '/src/Http/Controllers/SamplePackageController.php'),
+    'The sample controller file must match the package PascalCase name.',
+);
+$renamedSample = file_get_contents($renameFixture . '/src/Models/Sample.php');
+verify(
+    str_contains($renamedSample, "'sample_sample_package'"),
+    'The sample table name must be unique to the package slug.',
+);
+
 echo "Project context wizard integration checks passed.\n";
