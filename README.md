@@ -79,6 +79,8 @@ npm install
 npm run prod
 ```
 
+The rename wizard also updates Laravel **route names** (for example `package.skeleton.index` → `package.my-package.index`), menu route references, the sample table name, and controller filenames. Every plugin needs a unique route-name prefix so ProcessMaker can rebuild the route cache when more than one package is installed.
+
 Storybook runs on port 7007 (`npm run storybook`, `npm run test-storybook`).
 
 For PM4 Vue Screen Builder screens (YAML + `VueComponentRenderTemplate`), place Vue SFCs under `resources/js/projects/{camelSlug}/{screenFolder}/` (shared pieces in `resources/js/projects/{camelSlug}/shared/` or plugin-wide `resources/js/projects/shared/`), register them in `resources/js/designer/public-screen-components.json`, then `npm run prod` and publish assets on ProcessMaker. See the instructions returned by `get-project-context` and [ai-docs/screen-builder.md](ai-docs/screen-builder.md).

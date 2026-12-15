@@ -215,6 +215,67 @@ function dashesToCamelCase($string, $capitalizeFirstCharacter = false, $replace 
     return $str;
 }
 
+function renameFilesInDirectory(
+    string $path,
+    string $searchInName,
+    string $replaceInName,
+    &$renamedCount,
+    $dim,
+    callable $warn,
+): void {
+    if (!is_dir($path)) {
+        return;
+    }
+
+    $dh = opendir($path);
+    if ($dh === false) {
+        return;
+    }
+
+    while (($file = readdir($dh)) !== false) {
+        if ($file === '.' || $file === '..') {
+            continue;
+        }
+
+        $fullPath = $path . $file;
+        if (is_dir($fullPath)) {
+            if (strpos($file, 'node_modules') !== false || strpos($file, '.git') !== false) {
+                continue;
+            }
+            renameFilesInDirectory($fullPath . '/', $searchInName, $replaceInName, $renamedCount, $dim, $warn);
+            continue;
+        }
+
+        if (strpos($file, $searchInName) === false) {
+            continue;
+        }
+
+        $newName = str_replace($searchInName, $replaceInName, $file);
+        $relativeFrom = ltrim(str_replace(getcwd(), '', $fullPath), '/');
+        if ($newName === $file) {
+            $warn('Could not derive a new file name for ' . $relativeFrom . '.');
+            continue;
+        }
+
+        $targetPath = $path . $newName;
+        if (file_exists($targetPath)) {
+            $warn('File rename skipped: ' . $relativeFrom . ' (target already exists: ' . $newName . ').');
+            continue;
+        }
+
+        if (!rename($fullPath, $targetPath)) {
+            $warn('Could not rename ' . $relativeFrom . ' to ' . $newName . '.');
+            continue;
+        }
+
+        $renamedCount++;
+        $relative = ltrim(str_replace(getcwd(), '', $targetPath), '/');
+        echo $dim('    · ') . $relative . "\n";
+    }
+
+    closedir($dh);
+}
+
 /**
  * MCP servers an instance exposes: all five are provided by the MCP Studio plugin (core only adds the OAuth discovery).
  *
@@ -531,6 +592,20 @@ searchDirectoryFiles(getcwd() . '/', 'Package Skeleton', $title, $replacedCount,
 $camel = dashesToCamelCase($projectName, false);
 $info('Replacing ' . $bold('packageSkeleton') . ' → ' . $bold($camel));
 searchDirectoryFiles(getcwd() . '/', 'packageSkeleton', $camel, $replacedCount, $dim);
+
+$routeNamePrefix = 'package.' . $projectName;
+$info('Replacing ' . $bold('package.skeleton') . ' → ' . $bold($routeNamePrefix));
+searchDirectoryFiles(getcwd() . '/', 'package.skeleton', $routeNamePrefix, $replacedCount, $dim);
+
+$sampleTable = 'sample_' . str_replace('-', '_', $projectName);
+$info('Replacing ' . $bold('sample_skeleton') . ' → ' . $bold($sampleTable));
+searchDirectoryFiles(getcwd() . '/', 'sample_skeleton', $sampleTable, $replacedCount, $dim);
+
+$renamedCount = 0;
+$info('Renaming files containing ' . $bold('PackageSkeleton'));
+renameFilesInDirectory(getcwd() . '/', 'PackageSkeleton', $pascal, $renamedCount, $dim, $warn);
+$replacedCount += $renamedCount;
+
 $ok("Updated {$replacedCount} file(s)");
 echo "\n";
 
