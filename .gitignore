@@ -8,3 +8,23 @@ webpack.callback.js
 coverage
 .env
 .semantic-code-mcp/
+
+# Local secrets (credentials written by .processmaker/cli/pm-auth.php)
+.env.*
+!.env.example
+.pm-auth-*
+.pm-oauth-*
+
+# Skills installer temporary state (.agents/skills and pm-skills-lock.json ARE committed)
+.agents/.pm-skills-install.lock
+.agents/.pm-skills-stage-*/
+.pm-skills-lock-*
+pm-skills-archive*.json
+pm-skills-bootstrap*.php
+
+# Personal AI-agent and editor state (shared MCP configs stay committed)
+.claude/settings.local.json
+.claude/worktrees/
+.codegraph/
+.opencode-home/
+.DS_Store
