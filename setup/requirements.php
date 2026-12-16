@@ -96,7 +96,7 @@ function checkRequirements(): array
         $node !== null && (int) explode('.', $node)[0] >= REQUIRED_NODE_MAJOR
     );
 
-    // npx is no longer required: skills are installed through MCP Studio, not the `skills` CLI.
+    // npx is no longer required: skills are installed through PM Studio MCP, not the `skills` CLI.
     $npm = requirementsExtractVersion(requirementsRun('npm --version'));
     $rows[] = requirementsRow('npm', 'installed', $npm, $npm !== null);
 

@@ -277,7 +277,7 @@ function renameFilesInDirectory(
 }
 
 /**
- * MCP servers an instance exposes: all five are provided by the MCP Studio plugin (core only adds the OAuth discovery).
+ * MCP servers an instance exposes: all five are provided by the PM Studio MCP plugin (core only adds the OAuth discovery).
  *
  * @return array<string, string> Server name => endpoint path
  */
@@ -389,7 +389,7 @@ function writeLocalEnv(string $projectRoot, string $server, string $token): void
 }
 
 /**
- * Records the project type and where the skills come from, so the agent can call MCP Studio's
+ * Records the project type and where the skills come from, so the agent can call PM Studio MCP's
  * `get-project-context` and `get-skill-install-plan` without asking.
  */
 function writeProjectProfile(string $projectRoot, string $projectType, string $server): bool
@@ -398,7 +398,7 @@ function writeProjectProfile(string $projectRoot, string $projectType, string $s
     if (!is_dir($directory) && !mkdir($directory, 0755, true) && !is_dir($directory)) {
         return false;
     }
-    // `profile` must be a skills-catalog id from MCP Studio (pm4 | migration). Classic is rejected above.
+    // `profile` must be a skills-catalog id from PM Studio MCP (pm4 | migration). Classic is rejected above.
     $profile = match ($projectType) {
         'pm3-pm4-migration-project' => 'migration',
         default => 'pm4',
@@ -609,7 +609,7 @@ $replacedCount += $renamedCount;
 $ok("Updated {$replacedCount} file(s)");
 echo "\n";
 
-// ProcessMaker target + MCP (shared by all project types). The agent installs skills through MCP Studio.
+// ProcessMaker target + MCP (shared by all project types). The agent installs skills through PM Studio MCP.
 $processmakerPlaceholder = '__PROCESSMAKER_' . 'SERVER__';
 // PM_BASE_URL is the canonical name; NAYRA_SERVER is kept as an alias for older instructions.
 $processmakerServer = trim((string) getenv('PM_BASE_URL'));
@@ -667,7 +667,7 @@ if ($projectType === null) {
 } else {
     $warn('Could not write .agents/pm-project.json; tell the agent the project type yourself.');
 }
-$info('Skills are installed through MCP Studio after authorizing mcp-studio; see ' . $bold('AGENTS.md') . '.');
+$info('Skills are installed through PM Studio MCP after authorizing mcp-studio; see ' . $bold('AGENTS.md') . '.');
 echo "\n";
 
 if ($pluginRepo !== '') {
