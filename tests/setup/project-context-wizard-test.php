@@ -280,4 +280,69 @@ verify(
     'The sample table name must be unique to the package slug.',
 );
 
+// The scaffold commit runs `git add -A`: local secrets and agent state must be ignored, shared agent files must not.
+/** @return bool true when git ignores $path in $repository (tracked or not) */
+function gitIgnores(string $repository, string $path): bool
+{
+    $process = proc_open(
+        ['git', '-C', $repository, 'check-ignore', '--quiet', '--no-index', $path],
+        [1 => ['pipe', 'w'], 2 => ['pipe', 'w']],
+        $pipes,
+    );
+    verify(is_resource($process), 'Could not run git check-ignore.');
+    $error = stream_get_contents($pipes[2]);
+    fclose($pipes[1]);
+    fclose($pipes[2]);
+    $exit = proc_close($process);
+    verify($exit === 0 || $exit === 1, "git check-ignore failed for {$path}: {$error}");
+
+    return $exit === 0;
+}
+
+$ignoreRepository = $root . '/gitignore';
+mkdir($ignoreRepository, 0700);
+exec('git init --quiet ' . escapeshellarg($ignoreRepository), $initOutput, $initExit);
+verify($initExit === 0, 'Could not create a git repository for the .gitignore checks.');
+copy($source . '/.gitignore', $ignoreRepository . '/.gitignore');
+
+$mustIgnore = [
+    '.env',
+    '.env.local',
+    '.env.backup',
+    '.pm-auth-a1b2c3',
+    '.pm-oauth-a1b2c3',
+    '.agents/.pm-skills-install.lock',
+    '.agents/.pm-skills-stage-a1b2c3/new/skill/SKILL.md',
+    '.pm-skills-lock-a1b2c3',
+    'pm-skills-archive.json',
+    'pm-skills-bootstrap.php',
+    '.claude/settings.local.json',
+    '.claude/worktrees/feature/README.md',
+    '.codegraph/codegraph.db',
+    '.opencode-home/config.json',
+    '.DS_Store',
+];
+foreach ($mustIgnore as $path) {
+    verify(gitIgnores($ignoreRepository, $path), "{$path} must be git-ignored so `git add -A` never commits it.");
+}
+
+$mustCommit = [
+    '.env.example',
+    '.agents/pm-project.json',
+    '.agents/skills/upsert-script-php/SKILL.md',
+    '.agents/skills/pm-analyze/bin/darwin-arm64/pm-analyze',
+    'pm-skills-lock.json',
+    '.processmaker/cli/pm-oauth.php',
+    '.processmaker/cli/pm-auth.php',
+    '.mcp.json',
+    '.cursor/mcp.json',
+    '.vscode/mcp.json',
+    'opencode.json',
+    '.claude/settings.json',
+    'public/js/package.js',
+];
+foreach ($mustCommit as $path) {
+    verify(!gitIgnores($ignoreRepository, $path), "{$path} must stay committed: skills and agents read it.");
+}
+
 echo "Project context wizard integration checks passed.\n";
