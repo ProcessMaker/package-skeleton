@@ -15,4 +15,4 @@ Place PM3 exports under `migration/inputs/` (`.pmx`, `.pmx2`, supporting files).
    - `upsert-script-php/scripts/upsert-script.php`
    - `upsert-screen-yaml/scripts/upsert-screen.php`
    - `upsert-process-bpmn/scripts/sync-process.php upsert …`
-5. Coverage report: [ai-docs/report.md](../report.md).
+5. Coverage report: [ai-docs/report.md](../report.md) — required sections Open items / Dropped on purpose / Implemented needs manual check (Asset, Count, Why). Sample: [credit-deal-coverage.html](../credit-deal-coverage.html). Optional seed: `pm-analyze migration report-md`.

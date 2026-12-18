@@ -84,10 +84,32 @@ Closing-path percent = points of the seven "yes" rows / 80. Full percent = point
 3. Family table with implemented, dropped, open, and total.
 4. Functionality table with weight, coverage, and one sentence each.
 5. What is inside the closing-path percent, and what pulls the full percent down.
-6. Open items. Every row names the asset, the count, and why it was not implemented.
-7. Dropped on purpose, with why.
-8. Implemented work that still needs a manual check (engine walkthrough, visual diff of SQL screens, empty group ids, generated email attachments).
+6. **Open items that need a manual review** (required).
+7. **Dropped on purpose** (required).
+8. **Implemented, and still needs a manual check** (required).
 9. Publication. If nothing was published, say so. If it was, list process, screen, and script ids and what the publish did not install (package classes, Vue bundle, migration, seeds). Name the target only via `PM_BASE_URL` from the package `.env` (wizard at create-project), or “the configured PM4 instance”. Do not hardcode tenant hostnames (for example `*.dev.cloud.processmaker.net`).
+
+Sections 6–8 are mandatory Acceptance Criteria (AC) for the migration coverage report. Use the exact headings and columns below (same shape as [credit-deal-coverage.html](./credit-deal-coverage.html)). One row per asset type (family). Never invent counts. If a section has no rows, keep the heading and write a single row: asset `none`, count `0`, why `none`.
+
+### 6. Open items that need a manual review
+
+| Asset | Count | Why it was not implemented |
+| --- | ---: | --- |
+| (asset type) | n | Concrete reason it stayed open |
+
+### 7. Dropped on purpose
+
+| Asset | Count | Why it is not ported |
+| --- | ---: | --- |
+| (asset type) | n | Concrete reason it was left out on purpose |
+
+### 8. Implemented, and still needs a manual check
+
+| Asset | Count | Why it needs review |
+| --- | ---: | --- |
+| (asset type) | n | What to verify (engine walkthrough, visual diff, empty group ids, email attachments, etc.) |
+
+Optional workspace seed (not a substitute for this HTML/PDF): `pm-analyze migration report-md` groups resolution items into the same three sections from `status` + `notes`. Rewrite those rows with domain-accurate reasons before publishing the coverage files.
 
 No secrets, API tokens, or personal emails. Do not paste full `PM_BASE_URL` values in reports unless the user asked for a host-specific handoff.
 
