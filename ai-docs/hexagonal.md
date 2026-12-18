@@ -32,7 +32,7 @@ final class MapFormData
      * @param array<string, mixed> $data
      * @return array<string, mixed>
      */
-    public function handle(array $data): array
+    public function execute(array $data): array
     {
         return $data;
     }
@@ -50,7 +50,7 @@ final class SaveRecord
         private RecordRepository $records,
     ) {}
 
-    public function handle(array $data): array
+    public function execute(array $data): array
     {
         return $data;
     }
@@ -69,7 +69,21 @@ JSON Schema files live in `src/Projects/{Pascal}/Domain/Schemas/`. Details: [mod
 
 Search `src/Projects/` (especially `Shared/`) **before** adding a class or method. If two use cases would copy the same I/O, extract a **narrow Shared port** + Infrastructure adapter and inject it. Do not add a god `ScriptService` / `Utils`. Do not add Shared ports that are not in the tree yet.
 
-Default wiring: wrapper `isset` fake + `new UseCase($adapter)` or `new UseCase()`. After adding `src/` classes used from a script, rebuild the php-nayra executor.
+Default wiring (ProcessMaker script wrapper under `projects/{slug}/scripts/`):
+
+```php
+<?php
+
+declare(strict_types=1);
+
+use ProcessMaker\Package\PackageSkeleton\Projects\{Pascal}\Application\UseCases\ConfirmBookingUseCase;
+
+$useCase = $useCase ?? new ConfirmBookingUseCase();
+
+return $useCase->execute(is_array($data ?? null) ? $data : []);
+```
+
+Deploy/upsert sets **Allow Run Script without Docker** (`allow_in_process=true`, `execution_mode=modules`) when the wrapper `use`s `ProcessMaker\Package\...`. Requires `CORE_SERVICE_TASK_ENABLED` on the instance and the package installed so classes autoload. Use `$useCase = $useCase ?? new UseCase($adapter)` when injecting a port/fake for PHPUnit.
 
 ### Naming and documentation
 
