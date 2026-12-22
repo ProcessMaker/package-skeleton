@@ -1,4 +1,5 @@
 import catalog from '../designer/public-screen-components.json';
+import registerGlobalComponents from './globalComponents';
 import publicScreenComponentKey from './publicScreenComponents';
 
 const modules = {
@@ -218,6 +219,14 @@ export function ensureScreenComponentRegistry() {
 
 export function isScreenComponentRegistryReady() {
   return screenComponentRegistryReady;
+}
+
+export function registerCatalogGlobally(vue) {
+  ensureScreenComponentRegistry();
+  registerGlobalComponents(vue, catalog.reduce((components, { name, key }) => ({
+    ...components,
+    ...resolveCustomComponents([{ name, key }]),
+  }), {}));
 }
 
 window.ProcessMakerCustomComponents = {

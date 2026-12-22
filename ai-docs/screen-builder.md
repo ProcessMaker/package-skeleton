@@ -7,7 +7,7 @@ Per-domain inventories (which screen maps to which root SFC, Storybook groups, t
 ## Stack
 
 - Vue 2 + BootstrapVue (Screen Builder host already loads Vue).
-- Screens in git are **YAML** with one or more `VueComponentRenderTemplate` controls (use the `pm4-screen` skill on PM4 projects when installed).
+- Screens in git are **YAML** with one or more `VueRenderPreview` controls (use the `pm4-screen` skill on PM4 projects when installed).
 - Official screen tags resolve from `resources/js/designer/public-screen-components.json` and are bundled at build time.
 
 ## Repository layout
@@ -17,10 +17,10 @@ resources/js/designer/
   public-screen-components.json    # catalog { name, key, components? }
   screen-builder-form-components.js
   screen-builder-display-components.js
-  componentsConfig.js              # VueComponentRenderTemplate control definition
 resources/js/componentsDesigner/
   customComponents.js              # import.meta.glob('../projects/**/*.vue') → resolveDeclaredComponents
   publicScreenComponents.js
+  globalComponents.js              # registers catalog components by name
 resources/js/components/screen-builder/freeEditor/
   RenderTemplate.js
   VueComponentEditor.vue
@@ -57,9 +57,13 @@ Folder layout, promotion rules (screen → project `shared/` → plugin `shared/
 
 ## YAML and handlerVue
 
-Prefer one `VueComponentRenderTemplate` per simple screen: set `contentVue` / `handlerVue` and `components` with `{ name, key }` for catalog roots.
+New screens use Screen Builder's own **Vue component Editor** (Content Fields): `component: "VueRenderPreview"`, `editor-component: "VueRenderEditor"`, a thin mount in `templateVue`, and `handlerVue`. It has no `components` list: tags resolve by global name, and the Screen Builder entry scripts register every catalog component globally under its `name` (`componentsDesigner/globalComponents.js`). The renderer keeps only `data`, `methods`, `computed`, `watch` and `components` from `handlerVue`; `created()` and `mounted()` are ignored.
 
-Preview and request runtime mount `VueComponentRenderTemplate` directly and pass `components` as that raw `{ name, key }` list; design mode (`VueComponentEditor`) passes an already resolved map. `freeEditor/RenderTemplate.js` accepts both and resolves lists through the bundled catalog (`resolveDeclaredComponents`). If a screen renders in design mode but is blank in Preview with `Unknown custom element` / `Invalid value for option "components"` in the console, this resolution is missing. Regression story: `stories/RenderTemplate.stories.js` (`Components/ScreenBuilder/RenderTemplate`).
+Global names are shared by every plugin and by Screen Builder, so give each component a unique name. A name that is already taken is skipped and logged in the browser console. Regression story: `stories/GlobalComponents.stories.js`.
+
+### Screens saved with `VueComponentRenderTemplate`
+
+The plugin still registers this renderer so those screens keep working, but it no longer adds the control to the palette. Keep their shape (`contentVue` and `components`) on small edits. Preview and request runtime pass `components` as the raw `{ name, key }` list; design mode (`VueComponentEditor`) passes an already resolved map. `freeEditor/RenderTemplate.js` accepts both and resolves lists through the bundled catalog (`resolveDeclaredComponents`). Regression story: `stories/RenderTemplate.stories.js`.
 
 In `handlerVue`, **guard** `this.data` before assigning defaults — Screen Builder may evaluate the handler before transient process data exists:
 
