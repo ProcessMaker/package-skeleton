@@ -23,7 +23,7 @@ If not already in `ai-docs/{slug}/AGENTS.md`:
 
 ## Screen Builder
 
-FORM/DISPLAY YAML uses `VueComponentRenderTemplate` with `contentVue`, `handlerVue`, and catalog `components`. Guard `this.data` in handlers (see [screen-builder.md](../../screen-builder.md)).
+FORM/DISPLAY YAML uses `VueRenderPreview` with `templateVue` and `handlerVue`; catalog components resolve by name. Guard `this.data` in handlers (see [screen-builder.md](../../screen-builder.md)).
 
 ## Theme and shared UI
 

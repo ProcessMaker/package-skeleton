@@ -2,11 +2,11 @@
 
 Optional capability for packages created from Package Skeleton. Implement routes and controllers in **your** package slug (`{package-slug}`); this skeleton documents the pattern only — it does not ship the full administration stack by default.
 
-> **Package skeleton:** each PM4 package embeds `VueComponentRenderTemplate`, the catalog, and screen-builder IIFE builds locally. See [screen-builder.md](./screen-builder.md). The notes below apply to runtime behavior; administration DB APIs may live in optional packages. Code-owned SFCs always live in this package under `resources/js/projects/` (see the project context returned by `get-project-context`); never create them in `package-plg`.
+> **Package skeleton:** each PM4 package embeds the catalog and screen-builder IIFE builds locally, registers catalog components by name for Screen Builder's Vue component Editor (`VueRenderPreview`), and keeps the `VueComponentRenderTemplate` renderer for screens saved with it. See [screen-builder.md](./screen-builder.md). The notes below apply to runtime behavior; administration DB APIs may live in optional packages. Code-owned SFCs always live in this package under `resources/js/projects/` (see the project context returned by `get-project-context`); never create them in `package-plg`.
 
 ## Purpose
 
-Allows administrators to replace selected Vue components used directly by a ProcessMaker Screen without modifying or rebuilding the official component. It also allows administrators to create DB-only Vue components for use in `contentVue`.
+Allows administrators to replace selected Vue components used directly by a ProcessMaker Screen without modifying or rebuilding the official component. It also allows administrators to create DB-only Vue components for use in `contentVue`. Customization applies only to `VueComponentRenderTemplate` screens, not to `VueRenderPreview`.
 
 Screen configuration example:
 
@@ -49,7 +49,7 @@ Parent entries declare direct children in nested `components`; every child also 
 
 ## Screen Builder configuration
 
-The `VueComponentEditorConfig` exposes a `components` property (`{name, key}` entries). The explicit list is the source of truth for tags referenced from `contentVue` — do not infer dependencies by parsing template HTML alone.
+A `VueComponentRenderTemplate` screen stores a `components` property (`{name, key}` entries). The explicit list is the source of truth for tags referenced from `contentVue` — do not infer dependencies by parsing template HTML alone.
 
 `handlerVue` maps process `$data` into the Vue model; guard `this.data` because the editor may evaluate handlers before transient process data exists.
 
